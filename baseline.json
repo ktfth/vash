@@ -1,5 +1,29 @@
 {
-  "profiles": {},
+  "profiles": {
+    "local-linux": {
+      "machine": {
+        "arch": "x86_64",
+        "cpu": "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz",
+        "cpus": 8
+      },
+      "metrics": {
+        "h1": {
+          "p50_us": 486,
+          "p95_us": 734,
+          "p99_us": 1067,
+          "rps": 47296.203,
+          "rss_kib": 7844
+        },
+        "h2": {
+          "p50_us": 11217,
+          "p95_us": 13612,
+          "p99_us": 15019,
+          "rps": 22701.53,
+          "rss_kib": 10116
+        }
+      }
+    }
+  },
   "schema": 1,
   "tolerance": 0.05,
   "workload": "loopback-v1"
