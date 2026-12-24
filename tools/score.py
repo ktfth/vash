@@ -1,4 +1,5 @@
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -71,12 +72,48 @@ class Score:
         passed = all(gate["passed"] for gate in self.gates.values()) and len(self.gates) == 9
         report = {"schema": 1, "passed": passed, "artifacts": str(self.logs.relative_to(ROOT)),
                   "gates": self.gates}
-        draft = SCORE.with_suffix(".json.tmp")
+        self.logs.mkdir(parents=True, exist_ok=True)
+        draft = self.logs / "score.json"
         draft.write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
                          encoding="utf-8")
-        draft.replace(SCORE)
+        temporary = self.logs / "publish.tmp"
+        shutil.copyfile(draft, temporary)
+        temporary.replace(SCORE)
         print(f"[score] {SCORE}", flush=True)
         return 0 if passed else 1
+
+
+def package(binary):
+    version = json.loads((ROOT / "vcpkg.json").read_text())["version-string"]
+    folder = ROOT / "build" / "release"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"vash-{version}-linux-{os.uname().machine}"
+    temporary = target.with_suffix(".tmp")
+    shutil.copyfile(binary, temporary)
+    if not os.access(temporary, os.X_OK):
+        temporary.chmod(0o755)
+    temporary.replace(target)
+    with binary.open("rb") as source:
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    (folder / f"{target.name}.sha256").write_text(f"{digest}  {target.name}\n")
+    run(["sha256sum", "--check", "-"], folder / "verify.log",
+        input_data=f"{digest}  {target.relative_to(ROOT)}\n".encode())
+    return {"version": version, "path": str(target.relative_to(ROOT)), "sha256": digest}
+
+
+def h2_limits(binary, directory):
+    report = directory / "limits.xml"
+    run([binary.with_name("vash_unit"), "--gtest_filter=H2Limits.*", f"--gtest_output=xml:{report}"],
+        directory / "limits.log")
+    cases = {}
+    for case in ElementTree.parse(report).iter("testcase"):
+        name = case.attrib["name"]
+        require(case.attrib["result"] == "completed", f"teste ausente {name}")
+        rss = int(case.find("properties/property[@name='peak_rss_kib']").attrib["value"])
+        cases[name] = {"passed": 0 < rss <= resource.RSS_CAP_KIB, "peak_rss_kib": rss}
+    require({"ResetBudget", "ContinuationBudget"} <= cases.keys(), "cobertura de limites h2 incompleta")
+    return {"passed": all(case["passed"] for case in cases.values()), "mode": "in_process",
+            "rss_cap_kib": resource.RSS_CAP_KIB, "cases": cases}
 
 
 def unit(directory, log, env=None):
@@ -108,7 +145,8 @@ def conformance(server):
 def main():
     workspace = Path(os.environ.get("VASH_BUILD_DIR", ROOT / "build" / "score")).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
-    with (workspace / "score.lock").open("w") as lock:
+    (ROOT / "build").mkdir(exist_ok=True)
+    with (ROOT / "build" / "score.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         return execute(Score(workspace))
 
@@ -125,7 +163,10 @@ def execute(score):
                 reports[name] = {"warnings": 0, "passed": True}
             except Exception as error:
                 reports[name] = {"passed": False, "error": str(error)}
-        return {"passed": len(release) == 2, "compilers": reports}
+        result = {"passed": len(release) == 2, "compilers": reports}
+        if result["passed"]:
+            result["artifact"] = package(binary())
+        return result
 
     def binary():
         require("clang" in release or "gcc" in release, "build do servidor indisponível")
@@ -154,10 +195,6 @@ def execute(score):
             return conformance(server)
 
     def security():
-        blocking = {
-            "h2_rapid_reset": {"status": "not_exercised", "mitigation": "nghttp2 reset rate limit"},
-            "h2_continuation_flood": {"status": "not_exercised", "mitigation": "nghttp2 continuation limit"},
-        }
         with Server(binary(), score.logs / "security", tls_keys()) as server:
             details = {}
             for name, probe in (("http1_partial_request_deadlines", resource.deadlines),
@@ -173,8 +210,8 @@ def execute(score):
                 "passed": len(framing) >= 2 and all(case["actual"] == 400 for case in framing.values()),
                 "cases": framing,
             }
-        return {"passed": not blocking and all(check["passed"] for check in details.values()),
-                "checks": details, "missing_evidence": blocking}
+        details["h2_limits"] = h2_limits(binary(), score.logs / "security")
+        return {"passed": all(check["passed"] for check in details.values()), "checks": details}
 
     def sanitize():
         modes = (("asan-ubsan", "address,undefined"), ("tsan", "thread"))

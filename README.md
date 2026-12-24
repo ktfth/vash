@@ -6,7 +6,9 @@ HTTP/2 com TLS e por prior knowledge, e eco WebSocket em `/ws`.
 
 ## Verificação
 
-Execute em Linux ou no WSL.
+No Ubuntu 24.04 x86-64 ou WSL, com Docker e Buildx acessíveis ao usuário,
+execute `bash tools/setup-ubuntu.sh` uma vez para instalar as ferramentas
+usadas pelo CI. A verificação completa roda com um comando.
 
 ```sh
 make score
@@ -17,13 +19,32 @@ artefatos ficam em `build/score/runs/`. No Linux, instale CMake, Make,
 GCC, Clang 18 com o runtime, Boost ≥ 1.81, OpenSSL ≥ 3, nghttp2 ≥ 1.59,
 GoogleTest, Python 3, curl com suporte a HTTP/2, OpenSSL CLI, h2load,
 wrk, Docker com Buildx e h2spec 2.6.0. O workflow de CI instala as
-ferramentas no Ubuntu 24.04.
+ferramentas no Ubuntu 24.04. Cada execução guarda uma cópia do placar
+ao lado dos logs. Os binários de distribuição dependem da glibc do Linux.
+O gate de build verifica o vínculo com `ldd` e gera um executável versionado
+em `build/release/` com um arquivo SHA-256. Verifique a cópia distribuída
+com `sha256sum -c *.sha256` dentro dessa pasta.
 
 Variáveis opcionais incluem `VASH_BUILD_DIR`, `VASH_JOBS`,
 `VASH_CLANGXX`, `VASH_GXX`, `VASH_H2SPEC` e `VASH_TOOLCHAIN` (caminho
 do toolchain vcpkg). `VASH_FUZZ_MINUTES` define os minutos por alvo,
 com padrão de 1. No Windows, `make score WSL="wsl -d NOME"` escolhe
-a distribuição no lugar da distribuição padrão.
+a distribuição no lugar da distribuição padrão. A seleção local pode
+ser registrada em `build/local.mk` com `WSL = wsl -d NOME`.
+
+Para compilar pelo manifesto, use um checkout do vcpkg com histórico
+que inclua a revisão de `builtin-baseline` e a porta nghttp2 1.64.0.
+O build verificado usa o catálogo de 2025.06.13 e o triplet x64-linux.
+Além das ferramentas de CI, instale Git, Ninja, zip, unzip, autoconf,
+automake e libtool. Após o bootstrap do vcpkg, execute em uma pasta
+de build separada das bibliotecas da distribuição.
+
+```sh
+cmake -S . -B build/manifest -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+cmake --build build/manifest --parallel 2
+ctest --test-dir build/manifest --output-on-failure
+```
 
 ## Execução
 
@@ -48,7 +69,11 @@ mantém os melhores valores e exige um commit separado para o baseline.
 O perfil de CI também precisa de coleta aprovada no hardware em que
 a comparação ocorrerá.
 
-Os limites de reset e de CONTINUATION estão habilitados em nghttp2.
-O gate de segurança marca ambos como sem evidência adversarial.
-Enquanto essas verificações estiverem pendentes, o placar completo
-permanece vermelho.
+## Extensão da suíte
+
+Acrescente casos HTTP/1.1 nos arquivos `tests/regressions/http1*.json`
+com `id`, `request` e `status`. O CMake descobre testes C++ em
+`attacks/*.cpp`. O gate de segurança executa a suíte `H2Limits` e
+registra o RSS do processo GoogleTest. Os dois testes usam sessões
+nghttp2 em memória, com limites reais, sem tráfego externo. O teto de
+conexões e a recuperação do serviço são verificados no processo do servidor.

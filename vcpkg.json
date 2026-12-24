@@ -1,5 +1,7 @@
 {
   "name": "vash",
-  "version-string": "0.1.0",
+  "version-string": "1.0.0-lab",
+  "builtin-baseline": "ef7dbf94b9198bc58f45951adcf1f041fcbc5ea0",
+  "overrides": [{"name": "nghttp2", "version": "1.64.0"}],
   "dependencies": ["boost-asio", "boost-beast", "gtest", "nghttp2", "openssl"]
 }

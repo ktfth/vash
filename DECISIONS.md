@@ -58,3 +58,34 @@ e hardware. O h2load escreve seus dados de latência no temporário
 Linux durante a medição. RPS sobe e latência e RSS descem. A tolerância de 5%
 é aplicada separadamente a cada métrica. A aceitação do baseline é
 explícita e deve entrar em commit próprio.
+
+## ADR 005 — Evidência dos limites de HTTP/2
+
+A suíte `H2Limits` usa a mesma biblioteca `vash_protocol` ligada ao
+executável. Verifica o GOAWAY na primeira rejeição por excesso de resets
+e o descarte do bloco acima do limite de CONTINUATION. O teste confere
+também que o limite exato é aceito. O gate valida o XML do GoogleTest
+e o pico de RSS do processo sob o teto de 96 MiB. Essa evidência cobre
+o parser em memória. As medições com sockets ficam na suíte de admissão.
+
+## ADR 006 — Pacote Linux
+
+O manifesto fixa a revisão do catálogo vcpkg. O placar lê a versão
+do manifesto e publica o binário Clang com SHA-256. O Linux fornece
+glibc e o carregador ELF. A configuração Windows local do WSL fica
+fora do Git. O provisionamento Ubuntu usa Bash, sudo, tar e coreutils.
+
+## ADR 007 — Compatibilidade com o h2spec
+
+O manifesto escolhe nghttp2 1.64.0 para o laboratório de RFC 7540.
+O nghttp2 1.65 removeu as prioridades dessa RFC. A suíte integral
+continua obrigatória ao atualizar o catálogo.
+[Notas do nghttp2 1.65](https://nghttp2.org/blog/2025/03/02/nghttp2-v1-65-0/)
+
+## ADR 008 — Afinidade no benchmark
+
+O harness seleciona dois núcleos distintos na topologia exposta pelo
+Linux, um para o servidor e outro compartilhado pelas duas threads
+do cliente. O placar registra os CPUs lógicos selecionados. Com um único
+núcleo disponível, os processos herdam a afinidade do executor.
+A carga, os percentis e a tolerância continuam definidos por protocolo.

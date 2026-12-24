@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from bench.ratchet import compare, verify_update
+from bench.ratchet import compare, validate_candidate, verify_update
 
 
 class RatchetTests(unittest.TestCase):
@@ -34,3 +34,16 @@ class RatchetTests(unittest.TestCase):
         updated["profiles"]["test"]["metrics"]["h2"]["rss_kib"] += 1
         with self.assertRaises(RuntimeError):
             verify_update(self.saved, updated)
+
+    def test_bootstrap_rejects_partial_score_and_invalid_measurement(self):
+        gates = {"performance": {"measurement": self.sample, "passed": False}}
+        with self.assertRaises(RuntimeError):
+            validate_candidate(self.saved, gates)
+        for gate in ("build", "correctness", "security", "conformance", "memory",
+                     "observability", "deploy", "fuzzing"):
+            gates[gate] = {"passed": True}
+        self.saved["profiles"].clear()
+        validate_candidate(self.saved, gates)
+        self.sample["metrics"]["h1"]["p99_us"] = float("nan")
+        with self.assertRaises(RuntimeError):
+            validate_candidate(self.saved, gates)

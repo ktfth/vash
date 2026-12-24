@@ -53,17 +53,30 @@ def compare(saved, candidate):
     return {"passed": not failures, "regressions": failures}
 
 
+def validate_candidate(saved, gates):
+    required = {"build", "correctness", "conformance", "security", "memory", "fuzzing",
+                "observability", "deploy"}
+    require(required <= gates.keys() and all(gate.get("passed") is True
+            for name, gate in gates.items() if name != "performance"),
+            "o relatório precisa incluir todos os gates e aprovar os demais antes da aceitação")
+    current = gates["performance"]["measurement"]
+    require(current["workload"] == saved["workload"], "workload incompatível")
+    require(set(current["metrics"]) == {"h1", "h2"}, "protocolos ausentes")
+    for values in current["metrics"].values():
+        require(set(values) == set(METRICS) and all(type(value) in (int, float)
+                and math.isfinite(value) and value > 0 for value in values.values()),
+                "métrica inválida no candidato")
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--accept-score", metavar="SCORE_JSON", required=True, type=argparse.FileType())
+    parser.add_argument("--accept-score", metavar="SCORE_JSON", required=True, type=argparse.FileType(encoding="utf-8"))
     args = parser.parse_args()
     saved = baseline()
     report = json.load(args.accept_score)
     gates = report["gates"]
+    validate_candidate(saved, gates)
     current = gates["performance"]["measurement"]
-    require(current["workload"] == saved["workload"], "workload incompatível")
-    require(all(gate["passed"] for name, gate in gates.items() if name != "performance"),
-            "gates além de performance precisam passar antes da aceitação")
     profile = saved["profiles"].get(current["profile"])
     metrics = current["metrics"]
     if profile:

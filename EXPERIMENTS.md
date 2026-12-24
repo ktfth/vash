@@ -17,7 +17,33 @@ arquivo temporário no sistema de arquivos do Linux.
 | Pico de RSS | 10.708 KiB | 10.372 KiB |
 
 A alteração no harness foi mantida. Os números medem a mudança na
-coleta. O perfil continua sem baseline aceito.
+coleta.
+
+## 2026-12-24 — Compatibilidade do manifesto
+
+Com Boost 1.88 e OpenSSL 3.5.0 do vcpkg, a hipótese era que a implementação
+de prioridades da RFC 7540 afetava os casos obrigatórios do h2spec.
+O nghttp2 1.65 registrou 9 erros em 146 casos. Com 1.64, os 146 passaram.
+As duas versões passaram nos testes de limites em memória. Mantida a
+versão 1.64 no manifesto do laboratório.
+
+## 2026-12-24 — Escalonamento em loopback no WSL
+
+Na primeira repetição da referência local, o mesmo binário excedeu a
+tolerância nos percentis 95 e 99 dos dois protocolos. A hipótese era
+que migração entre CPUs e concorrência entre as threads dos clientes
+afetavam a medição. Com `make score`, o processo do servidor ficou no
+CPU 2 e o cliente no CPU 4. Cada linha resume três amostras por protocolo.
+
+| Rodada | RPS h1 | p99 h1 (µs) | RPS h2 | p99 h2 (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| Referência inicial | 47.296 | 1.067 | 22.702 | 15.019 |
+| Repetição sem afinidade | 47.109 | 1.195 | 21.731 | 16.182 |
+| Com afinidade | 65.717 | 974 | 43.610 | 11.660 |
+
+Mantida a afinidade para o benchmark. A melhora observada pertence à
+configuração da carga. A referência inicial permanece como base de
+comparação até a aceitação de uma nova coleta.
 
 Para cada experimento, registre hipótese, comando, perfil, valores
 antes e depois e decisão de manter ou reverter.
