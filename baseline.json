@@ -1,0 +1,6 @@
+{
+  "profiles": {},
+  "schema": 1,
+  "tolerance": 0.05,
+  "workload": "loopback-v1"
+}

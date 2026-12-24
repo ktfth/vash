@@ -1,0 +1,50 @@
+name: Score
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  score:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VASH_FUZZ_MINUTES: 2
+      VASH_BENCH_PROFILE: github-ubuntu-24.04-x64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Ler baseline da branch base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          if git show "${BASE_REVISION}:baseline.json" > "$RUNNER_TEMP/base-baseline.json"; then
+            echo "VASH_BASELINE_REFERENCE=$RUNNER_TEMP/base-baseline.json" >> "$GITHUB_ENV"
+          fi
+      - name: Instalar ferramentas
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 libclang-rt-18-dev g++ cmake make libboost-dev \
+            libgtest-dev libnghttp2-dev libssl-dev nghttp2-client openssl curl wrk python3
+          curl --fail --silent --show-error --location \
+            https://github.com/summerwind/h2spec/releases/download/v2.6.0/h2spec_linux_amd64.tar.gz \
+            --output "$RUNNER_TEMP/h2spec.tar.gz"
+          echo "157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318  $RUNNER_TEMP/h2spec.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/h2spec.tar.gz" -C "$RUNNER_TEMP" h2spec
+          echo "VASH_H2SPEC=$RUNNER_TEMP/h2spec" >> "$GITHUB_ENV"
+      - run: make score
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: score
+          path: |
+            score.json
+            build/score/runs/**/*.log
+            build/score/runs/**/*.stderr
+            build/score/runs/**/*.jsonl
+            build/score/runs/**/h2spec.xml

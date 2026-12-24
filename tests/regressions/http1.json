@@ -1,0 +1,18 @@
+[
+  {"id":"missing-host","request":"GET / HTTP/1.1\r\n\r\n","status":400},
+  {"id":"duplicate-host","request":"GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n","status":400},
+  {"id":"folded-header","request":"GET / HTTP/1.1\r\nHost: a\r\nX: first\r\n second\r\n\r\n","status":400},
+  {"id":"whitespace-before-colon","request":"GET / HTTP/1.1\r\nHost : a\r\n\r\n","status":400},
+  {"id":"bare-lf","request":"GET / HTTP/1.1\r\nHost: a\nX: b\r\n\r\n","status":400},
+  {"id":"unsupported-version","request":"GET / HTTP/1.0\r\nHost: a\r\n\r\n","status":505},
+  {"id":"absolute-target","request":"GET http://localhost/healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n","status":200},
+  {"id":"absolute-target-invalid-authority","request":"GET http://localhost:bad/ HTTP/1.1\r\nHost: localhost\r\n\r\n","status":400},
+  {"id":"invalid-percent-escape","request":"GET /%zz HTTP/1.1\r\nHost: a\r\n\r\n","status":400},
+  {"id":"invalid-framing-length","request":"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: +1\r\n\r\n","status":400},
+  {"id":"framing-content-length-first","request":"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 0\r\nTransfer-Encoding: chunked\r\n\r\n","status":400},
+  {"id":"framing-transfer-encoding-first","request":"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n","status":400},
+  {"id":"unsupported-expectation","request":"POST / HTTP/1.1\r\nHost: a\r\nExpect: 100-continue\r\nContent-Length: 1\r\n\r\n","status":417},
+  {"id":"chunked-terminator","request":"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n1\r\nx\r\n0\r\n\r\n","status":200},
+  {"id":"unexpected-trailers","request":"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX: x\r\n\r\n","status":400},
+  {"id":"invalid-chunk-size","request":"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nz\r\nx\r\n","status":400}
+]
