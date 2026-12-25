@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "https://vash-ktfth.fly.dev/"
+    },
+    {
+      "source": "/:path*",
+      "destination": "https://vash-ktfth.fly.dev/:path*"
+    }
+  ]
+}
