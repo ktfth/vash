@@ -36,7 +36,7 @@ target_link_libraries(vash_protocol PUBLIC Boost::headers ${NGHTTP2_STATIC_LIBRA
 add_executable(vash src/listener.cpp src/conn.cpp src/tls_conn.cpp src/tls.cpp)
 target_link_libraries(vash PRIVATE vash_protocol OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
 if(NOT VASH_SANITIZER)
-    target_link_options(vash PRIVATE -static-libstdc++ -static-libgcc)
+    target_link_options(vash PRIVATE -static-libstdc++ -static-libgcc -Wl,--gc-sections)
 endif()
 
 include(CTest)

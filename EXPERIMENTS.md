@@ -71,5 +71,79 @@ Nas duas execuções de `make score` em WSL, o p95 HTTP/1.1 foi de 1029 e
 1158 µs e o p99 de 6421 e 3358 µs. Ambos ultrapassaram a tolerância
 em relação a 734 e 1067 µs. O baseline permanece inalterado.
 
+## Custo de respostas e multiplexação
+
+Hipótese — compartilhar páginas imutáveis e agrupar as escritas do
+nghttp2 reduz alocações e operações de E/S por resposta. Ensaios com
+Clang em WSL, perfil `local-linux`, carga `loopback-v1`, CPUs 2 e 4.
+As medições usam `bench.measure.measure`, a mesma rotina de `make score`.
+Cada linha mostra a mediana de três amostras por protocolo.
+
+| Versão | H1 req/s | H1 p99 µs | H1 RSS KiB | H2 req/s | H2 p99 µs | H2 RSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Antes, f7e9b30 | 60.210 | 1.442 | 7.816 | 36.237 | 12.313 | 10.404 |
+| Páginas compartilhadas, TLS sob demanda e lotes de 8 KiB | 61.726 | 1.382 | 5.228 | 165.612 | 6.813 | 10.684 |
+| Resposta H1 serializada e liberação de buffers TLS | 94.158 | 1.822 | 5.196 | 140.727 | 7.388 | 10.596 |
+| Repetição da versão serializada | 88.192 | 2.895 | 5.156 | 128.460 | 8.361 | 10.592 |
+| Controle com o binário original | 59.587 | 1.159 | 8.192 | 36.163 | 12.552 | 10.980 |
+
+Decisão — manter os lotes, o compartilhamento dos corpos e o contexto TLS
+sob demanda. O cache de bytes serializados piorou o p99 nas duas coletas.
+Foi substituído pelo reúso das mensagens imutáveis com o serializador
+do Beast. Revertida também a liberação de buffers TLS do segundo ensaio.
+A combinação reduziu pouco o RSS de H2 e perdeu vazão frente ao primeiro
+ensaio. Os números medem conjuntos de mudanças, sem isolar o custo de cada uma.
+
+## Latência de HTTP/1.1 e verificação de campos
+
+Com os cabeçalhos de segurança, o cache de mensagens Beast e o descarte de
+seções sem uso pelo linker, dois placares completos mediram p99 de 1.169 e
+1.298 µs. O limite do perfil é 1.120,35 µs. O primeiro teste com uma
+passagem pelos campos mediu 1.425 µs, com amostras de 2.372, 1.425 e 959 µs.
+
+Em quatro pares alternando a ordem dos binários, o original entregou
+61.014 req/s e p99 de 1.184 µs. A versão com uma passagem entregou
+65.151 req/s e p99 de 1.254 µs. Em ambos os casos, o processo do servidor
+consumiu aproximadamente 5,08 segundos de CPU por rodada de 5,1 segundos.
+O controle também ultrapassou a catraca. A variação impede atribuir uma
+melhora de cauda apenas à varredura de campos.
+
+Hipótese — usar uma área de memória da própria requisição para os campos
+mais comuns reduz a pressão no alocador. No primeiro ensaio isolado da
+versão com 512 bytes reservados, medimos 64.607 req/s em H1 e p99 de
+1.073 µs, com amostras de 1.832, 1.073 e 1.034 µs. O H2 atingiu
+145.351 req/s e p99 de 7.610 µs. O gate usa a mediana, e a dispersão
+continua relevante para decidir quando atualizar o baseline.
+
+No placar integrado, o mesmo código mediu 1.279 µs (899, 1.531 e
+1.279 µs) e, na repetição, 1.125 µs (1.125, 973 e 1.259 µs). Os dois
+resultados excederam a tolerância. Mantida a área de memória local na
+combinação final, com um teste de POST de 64 KiB seguido de GET na
+mesma conexão.
+
+## Tabelas de caracteres de URI
+
+Hipótese — duas tabelas constantes podem substituir buscas repetidas nas
+listas de caracteres permitidos. O teste cobre os 256 valores de byte no
+caminho e na autoridade, além de escapes válidos e inválidos.
+
+Com as tabelas, `make score` mediu 1.950, 1.081 e 1.055 µs para o p99
+de H1. A mediana de 1.081 µs ficou dentro dos 5% frente aos 1.067 µs
+aceitos. O resultado não demonstra estabilidade entre execuções. Mantida
+a mudança, com o acompanhamento do p99 como primeira prioridade.
+
+### Resultado integrado
+
+| Protocolo | Req/s | p50 µs | p95 µs | p99 µs | RSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| HTTP/1.1 | 67.228 | 337 | 615 | 1.081 | 4.932 |
+| HTTP/2 com TLS | 142.850 | 1.010 | 3.648 | 6.707 | 10.332 |
+
+Os nove gates passaram em `20261225-133952-cd3bfd1b`. A comparação com
+o binário original usa a mesma máquina e o mesmo perfil de loopback.
+As medições não incluem o caminho público pela Vercel e pelo Fly.io.
+Na catraca, o p99 de H1 e o RSS de H2 preservam os melhores valores
+anteriores de 1.067 µs e 10.116 KiB.
+
 Para cada experimento, registre hipótese, comando, perfil, valores
 antes e depois e decisão de manter ou reverter.

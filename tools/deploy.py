@@ -32,7 +32,12 @@ def smoke(directory):
                 if response.status == 200 and json.loads(response.read()) == {"status": "ok"}:
                     elapsed = time.monotonic() - start
                     require(elapsed < 5, "smoke ultrapassou 5s")
-                    return {"health_status": 200, "readiness_seconds": round(elapsed, 4)}
+                    connection.request("GET", "/metrics", headers={"X-Forwarded-For": "127.0.0.1"})
+                    probe = connection.getresponse()
+                    require(probe.status == 404 and b"vash_" not in probe.read(),
+                            "métricas disponíveis pela porta publicada")
+                    return {"health_status": 200, "readiness_seconds": round(elapsed, 4),
+                            "external_metrics_status": probe.status}
             except (OSError, http.client.HTTPException):
                 pass
             finally:

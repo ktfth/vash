@@ -4,19 +4,31 @@
 #include <boost/asio/ip/address_v6.hpp>
 
 #include <algorithm>
+#include <array>
 
 namespace vash {
 namespace {
-bool ascii_alnum(unsigned char ch) {
-    return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+constexpr auto uri_characters(std::string_view extra) {
+    std::array<bool, 256> allowed{};
+    constexpr std::string_view common =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+;=";
+    for (unsigned char ch : common) {
+        allowed[ch] = true;
+    }
+    for (unsigned char ch : extra) {
+        allowed[ch] = true;
+    }
+    return allowed;
 }
+
+constexpr auto host_chars = uri_characters("");
+constexpr auto target_chars = uri_characters("/?:@,");
 
 bool hex_digit(unsigned char ch) {
     return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
 }
 
-bool uri_component(std::string_view value, std::string_view extra) {
-    constexpr std::string_view common = "-._~!$&'()*+;=";
+bool uri_component(std::string_view value, const std::array<bool, 256>& allowed) {
     for (std::size_t index = 0; index < value.size(); ++index) {
         const auto ch = value[index];
         if (ch == '%') {
@@ -24,8 +36,7 @@ bool uri_component(std::string_view value, std::string_view extra) {
                 return false;
             }
             index += 2;
-        } else if (!ascii_alnum(ch) && common.find(ch) == std::string_view::npos &&
-                   extra.find(ch) == std::string_view::npos) {
+        } else if (!allowed[static_cast<unsigned char>(ch)]) {
             return false;
         }
     }
@@ -50,7 +61,7 @@ bool valid_host(std::string_view authority) {
         suffix = authority.substr(close + 1);
     } else {
         const auto host = authority.substr(0, authority.find(':'));
-        if (host.empty() || !uri_component(host, "")) {
+        if (host.empty() || !uri_component(host, host_chars)) {
             return false;
         }
         suffix = authority.substr(host.size());
@@ -62,13 +73,13 @@ bool valid_host(std::string_view authority) {
 bool valid_wire_lines(std::string_view raw) {
     auto rest = raw.substr(raw.find("\r\n") + 2);
     for (std::size_t count = 0; rest != "\r\n"; ++count) {
-        const auto end = rest.find("\r\n");
+        const auto end = rest.find('\r');
         if (end == std::string_view::npos || end == 0 || count == field_limit ||
             rest.front() == ' ' || rest.front() == '\t') {
             return false;
         }
-        const auto line = rest.substr(0, end);
-        if (line.find_first_of("\r\n") != std::string_view::npos) {
+        if (end + 1 >= rest.size() || rest[end + 1] != '\n' ||
+            rest.substr(0, end).find('\n') != std::string_view::npos) {
             return false;
         }
         rest.remove_prefix(end + 2);
@@ -78,7 +89,7 @@ bool valid_wire_lines(std::string_view raw) {
 }
 
 bool origin_target(std::string_view target) {
-    return target.starts_with('/') && uri_component(target, "/?:@,");
+    return target.starts_with('/') && uri_component(target, target_chars);
 }
 
 std::optional<std::string_view> request_path(std::string_view method, std::string_view target) {
@@ -100,7 +111,7 @@ std::optional<std::string_view> request_path(std::string_view method, std::strin
         return std::nullopt;
     }
     target.remove_prefix(authority.size());
-    if (target.empty() || (target.starts_with('?') && uri_component(target, "/?:@,"))) {
+    if (target.empty() || (target.starts_with('?') && uri_component(target, target_chars))) {
         return "/";
     }
     return origin_target(target) ? std::optional(target) : std::nullopt;
@@ -139,22 +150,40 @@ unsigned parse_header(std::string_view raw, RequestParser& parser) {
     if (ec || !parser.is_header_done() || consumed != raw.size()) {
         return 400;
     }
-    const auto& request = parser.get();
-    if (!request_path(line.substr(0, first), target) || request.count(http::field::host) != 1 ||
-        !valid_host(request[http::field::host]) ||
-        request.count(http::field::content_length) > 1 ||
-        request.count(http::field::transfer_encoding) > 1 ||
-        request[http::field::content_length].find(',') != std::string_view::npos) {
+    if (!request_path(line.substr(0, first), target)) {
         return 400;
     }
-    if (request.count(http::field::transfer_encoding) != 0 &&
-        (request.count(http::field::content_length) != 0 ||
-         !boost::beast::iequals(request[http::field::transfer_encoding], "chunked"))) {
+    bool host = false;
+    bool framing = false;
+    bool expect = false;
+    for (const auto& field : parser.get()) {
+        switch (field.name()) {
+        case http::field::host:
+            if (host || !valid_host(field.value())) {
+                return 400;
+            }
+            host = true;
+            break;
+        case http::field::content_length:
+        case http::field::transfer_encoding:
+            // A single framing field is allowed, regardless of order or case.
+            if (framing || (field.name() == http::field::content_length
+                                ? field.value().find(',') != std::string_view::npos
+                                : !boost::beast::iequals(field.value(), "chunked"))) {
+                return 400;
+            }
+            framing = true;
+            break;
+        case http::field::expect:
+            expect = true;
+            break;
+        default:
+            break;
+        }
+    }
+    if (!host) {
         return 400;
     }
-    if (request.count(http::field::expect) != 0) {
-        return 417;
-    }
-    return 0;
+    return expect ? 417 : 0;
 }
 }

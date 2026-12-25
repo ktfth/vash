@@ -1,6 +1,6 @@
 #pragma once
 
-#include "metrics.hpp"
+#include "router.hpp"
 
 #include <nghttp2/nghttp2.h>
 
@@ -17,7 +17,7 @@ class H2 {
 public:
     using Clock = std::chrono::steady_clock;
 
-    explicit H2(Metrics& metrics);
+    explicit H2(Metrics& metrics, MetricsAccess access = MetricsAccess::deny);
     ~H2();
     H2(const H2&) = delete;
     H2& operator=(const H2&) = delete;
@@ -36,7 +36,7 @@ private:
         bool complete = false;
         std::string method;
         std::string target;
-        std::string response;
+        Reply response{};
         std::size_t sent = 0;
     };
 
@@ -54,6 +54,7 @@ private:
     int refuse(int32_t id, uint32_t error);
 
     Metrics& metrics_;
+    MetricsAccess access_;
     Clock::time_point idle_deadline_;
     int32_t highest_stream_id_ = -1;
     std::array<std::pair<int32_t, int32_t>, 64> skipped_ids_{};

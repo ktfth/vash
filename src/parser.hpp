@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <memory_resource>
 #include <optional>
 #include <string_view>
 
@@ -18,7 +19,7 @@ inline constexpr auto request_deadline = std::chrono::seconds(3);
 inline constexpr auto write_deadline = std::chrono::seconds(3);
 
 namespace http = boost::beast::http;
-using RequestParser = http::request_parser<http::buffer_body>;
+using RequestParser = http::request_parser<http::buffer_body, std::pmr::polymorphic_allocator<char>>;
 
 // Returns an HTTP status for a rejected header or zero when accepted.
 unsigned parse_header(std::string_view raw, RequestParser& parser);

@@ -76,15 +76,37 @@ def end_to_end(server):
     ]:
         body, actual_version, status = curl(server, "/healthz", label, protocol=protocol, tls=tls)
         require((json.loads(body), actual_version, status) == ({"status": "ok"}, version, 200), label)
+        app, negotiated, status = curl(server, "/app", label + "-studio", protocol=protocol, tls=tls)
+        require((app, negotiated, status) == ((ROOT / "src/app.html").read_text(), version, 200),
+                f"resposta do Órbita incompleta em {label}")
+        for path, name in [("/", "home"), ("/app", "studio")]:
+            headers, _, _ = curl(server, path, label + "-headers-" + name, protocol=protocol,
+                                 tls=tls, extra=("--head",))
+            check_browser_policy(headers.lower().splitlines(), label + path)
+        sample, _, _ = curl(server, "/metrics", label + "-metrics", protocol=protocol, tls=tls)
+        require("vash_requests_total" in sample, f"métricas locais ausentes em {label}")
 
     request = b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"
+    with connect(server.port) as sock, sock.makefile("rb") as peer:
+        # Exercise both large header storage and multiple body reads before reuse.
+        sock.sendall(b"POST / HTTP/1.1\r\nHost: localhost\r\nX-Note: " + b"x" * 2048
+                     + b"\r\nContent-Length: 65536\r\n\r\n" + b"a" * 65536 + request)
+        code, _, payload = response(peer)
+        require((code, payload) == (200, b"vash\n"), "POST no limite de corpo")
+        code, _, payload = response(peer)
+        require(code == 200 and b"<title>Vash</title>" in payload, "GET após POST no limite")
     with connect(server.port) as sock, sock.makefile("rb") as peer:
         sock.sendall(request.replace(b"GET", b"HEAD") + request)
         status, headers, payload = response(peer, head=True)
         status_get, fields, home = response(peer)
+        check_browser_policy([k.decode() + ": " + v.decode() for k, v in fields.items()], "GET /")
         require(status_get == 200 and fields[b"content-type"].startswith(b"text/html")
                 and b"<title>Vash</title>" in home and b'href="/app"' in home, "home HTTP/1.1")
         require(status == 200 and int(headers[b"content-length"]) == len(home) and payload == b"", "HEAD h1")
+        sock.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        code, closed, last = response(peer)
+        require(code == 200 and last == home and closed.get(b"connection") == b"close"
+                and peer.read(1) == b"", "resposta em cache ignorou o fechamento da conexão")
     body, version, status = curl(server, "/", "h2-head", protocol="--http2", tls=True, extra=("--head",))
     require(status == 200 and version == "2" and f"content-length: {len(home)}" in body.lower().splitlines(), "HEAD h2")
     body, version, status = curl(server, "/", "h2-post", protocol="--http2", tls=True, extra=("-d", "abc"))
@@ -104,7 +126,13 @@ def end_to_end(server):
             transport, server_hostname="localhost",
         ) as secure:
             require(secure.selected_alpn_protocol() == "h2", f"ALPN ausente em {version.name}")
-    return {"protocols": 4, "websocket_transports": 2, "minimum_tls": "1.2", "cases": 12}
+    return {"protocols": 4, "websocket_transports": 2, "minimum_tls": "1.2", "cases": 31}
+
+
+def check_browser_policy(lines, label):
+    require("x-content-type-options: nosniff" in lines, f"nosniff ausente em {label}")
+    require(any(line.startswith("content-security-policy: ") and "frame-ancestors 'none'" in line
+                for line in lines), f"política de frames ausente em {label}")
 
 
 def strict_http1(server):

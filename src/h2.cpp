@@ -28,7 +28,8 @@ nghttp2_nv field(std::string_view name, std::string_view value) {
 }
 }
 
-H2::H2(Metrics& metrics) : metrics_(metrics), idle_deadline_(Clock::now() + request_deadline) {
+H2::H2(Metrics& metrics, MetricsAccess access)
+    : metrics_(metrics), access_(access), idle_deadline_(Clock::now() + request_deadline) {
     nghttp2_session_callbacks* raw_callbacks = nullptr;
     check(nghttp2_session_callbacks_new(&raw_callbacks));
     const std::unique_ptr<nghttp2_session_callbacks, decltype(&nghttp2_session_callbacks_del)>
@@ -200,10 +201,11 @@ int H2::close(nghttp2_session*, int32_t id, uint32_t, void* user) noexcept {
 ssize_t H2::read_body(nghttp2_session*, int32_t, uint8_t* destination, size_t capacity,
                       uint32_t* flags, nghttp2_data_source* source, void*) noexcept {
     auto& stream = *static_cast<Stream*>(source->ptr);
-    const auto size = std::min(capacity, stream.response.size() - stream.sent);
-    std::memcpy(destination, stream.response.data() + stream.sent, size);
+    const auto body = stream.response.body;
+    const auto size = std::min(capacity, body.size() - stream.sent);
+    std::memcpy(destination, body.data() + stream.sent, size);
     stream.sent += size;
-    if (stream.sent == stream.response.size()) {
+    if (stream.sent == body.size()) {
         *flags |= NGHTTP2_DATA_FLAG_EOF;
     }
     return static_cast<ssize_t>(size);
@@ -216,17 +218,18 @@ int H2::respond(int32_t id, Stream& stream) {
     }
     ++metrics_.h2_requests;
     idle_deadline_ = Clock::now() + request_deadline;
-    auto reply = route(stream.method, stream.target, metrics_);
+    auto reply = route(stream.method, stream.target, metrics_, access_);
     if (!origin_target(stream.target) && !(stream.method == "OPTIONS" && stream.target == "*")) {
         ++metrics_.rejected;
         reply = {400, "text/plain", "invalid request target\n"};
     }
     const auto status = std::to_string(reply.status);
     const auto length = std::to_string(reply.body.size());
-    const std::array<nghttp2_nv, 3> headers{{
+    const std::array<nghttp2_nv, 5> headers{{
         field(":status", status), field("content-type", reply.type), field("content-length", length),
+        field("x-content-type-options", "nosniff"), field("content-security-policy", browser_policy),
     }};
-    stream.response = std::move(reply.body);
+    stream.response = std::move(reply);
     nghttp2_data_provider provider{};
     provider.source.ptr = &stream;
     provider.read_callback = read_body;

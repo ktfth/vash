@@ -1,3 +1,4 @@
+#include "h1.hpp"
 #include "h2.hpp"
 #include "parser.hpp"
 #include "router.hpp"
@@ -17,6 +18,22 @@ unsigned parse(std::string_view header) {
 TEST(Http1, AcceptsSingleLengthAndSingleChunkedCoding) {
     EXPECT_EQ(parse("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\n"), 0U);
     EXPECT_EQ(parse("POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n"), 0U);
+}
+
+TEST(Http1, PreservesUriAndAuthorityCharacterSets) {
+    constexpr std::string_view common =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+;=";
+    for (unsigned i = 0; i < 256; ++i) {
+        const auto ch = static_cast<char>(i);
+        const bool ordinary = common.find(ch) != std::string_view::npos;
+        const bool path = std::string_view("/?:@,").find(ch) != std::string_view::npos;
+        EXPECT_EQ(vash::origin_target(std::string("/a") + ch + "z"), ordinary || path) << i;
+        const auto absolute = std::string("http://a") + ch + "z/";
+        EXPECT_EQ(vash::request_path("GET", absolute).has_value(),
+                  ordinary || ch == '/' || ch == '?') << i;
+    }
+    EXPECT_TRUE(vash::origin_target("/a%2Fb"));
+    EXPECT_FALSE(vash::origin_target("/a%2G"));
 }
 
 TEST(Http1, RejectsAmbiguousFraming) {
@@ -47,6 +64,16 @@ TEST(Http1, RejectsMissingHostAndObsoleteLineFolding) {
     EXPECT_EQ(parse("GET / HTTP/1.1\r\nHost: x\r\nX: a\r\n b\r\n\r\n"), 400U);
 }
 
+TEST(Http1, RecognizesMixedCaseFieldsAtTheFieldLimit) {
+    std::string fields = "GET / HTTP/1.1\r\n";
+    for (std::size_t i = 1; i < vash::field_limit; ++i) {
+        fields += "X-Info: value\r\n";
+    }
+    EXPECT_EQ(parse(fields + "hOsT: localhost\r\n\r\n"), 0U);
+    EXPECT_EQ(parse(fields + "X: one-more\r\nHost: localhost\r\n\r\n"), 400U);
+    EXPECT_EQ(parse("GET / HTTP/1.1\r\nHost: a\r\neXpEcT: other\r\n\r\n"), 417U);
+}
+
 TEST(Http2, AdvertisesConnectionSettingsAndRequiresPreface) {
     vash::Metrics metrics;
     vash::H2 session(metrics);
@@ -72,6 +99,26 @@ TEST(Router, HealthAndMethodSemantics) {
     EXPECT_EQ(vash::route("GET", "/healthz?probe=1", metrics).body, "{\"status\":\"ok\"}\n");
     EXPECT_EQ(vash::route("DELETE", "/healthz", metrics).status, 405);
     EXPECT_EQ(vash::route("GET", "/missing", metrics).status, 404);
+}
+
+TEST(Router, ReusesImmutablePagesButSnapshotsMetrics) {
+    vash::Metrics metrics;
+    for (auto path : {"/", "/app"}) {
+        const auto first = vash::route("GET", path, metrics);
+        const auto second = vash::route("HEAD", path, metrics);
+        EXPECT_EQ(first.body.data(), second.body.data());
+        const auto* cached = vash::cached_h1(first);
+        ASSERT_NE(cached, nullptr);
+        EXPECT_EQ(cached->body().data(), first.body.data());
+        EXPECT_EQ(cached, vash::cached_h1(second));
+    }
+    EXPECT_EQ(vash::route("GET", "/metrics", metrics).status, 404);
+    EXPECT_EQ(vash::route("HEAD", "/metrics?test", metrics).status, 404);
+    const auto before = vash::route("GET", "/metrics", metrics, vash::MetricsAccess::allow);
+    ++metrics.accepted;
+    const auto after = vash::route("GET", "/metrics", metrics, vash::MetricsAccess::allow);
+    EXPECT_NE(before.body, after.body);
+    EXPECT_EQ(vash::cached_h1(before), nullptr);
 }
 
 TEST(Router, ServesEmbeddedStudio) {

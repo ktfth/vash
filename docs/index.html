@@ -237,7 +237,7 @@ curl -s -o /dev/null -w '%{http_version} %{http_code}\n' http://127.0.0.1:8080/h
           </div>
           <div class="callout warn">
             <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>
-            <p>Ao usar <code>--bind</code> com um endereço fora do loopback, o servidor fica acessível a outras máquinas da rede. Lembre que <code>/metrics</code> é servido sem autenticação.</p>
+            <p>Ao usar <code>--bind</code> com um endereço fora do loopback, o servidor fica acessível a outras máquinas da rede. Por padrão, apenas conexões de loopback podem consultar <code>/metrics</code>.</p>
           </div>
         </section>
 
@@ -306,7 +306,7 @@ eco: Uint8Array(3) [1, 2, 3]</code></pre>
                 <tr><td><code>/</code></td><td>POST</td><td><code>200</code> · <code>text/plain</code> — <code>vash</code></td></tr>
                 <tr><td><code>/app</code>, <code>/app/</code></td><td>GET, HEAD</td><td><code>200</code> · <code>text/html; charset=utf-8</code> — estúdio Órbita</td></tr>
                 <tr><td><code>/healthz</code></td><td>GET, HEAD</td><td><code>200</code> · <code>application/json</code> — <code>{"status":"ok"}</code></td></tr>
-                <tr><td><code>/metrics</code></td><td>GET, HEAD</td><td><code>200</code> · <code>text/plain; version=0.0.4</code> — métricas Prometheus</td></tr>
+                <tr><td><code>/metrics</code></td><td>GET, HEAD</td><td><code>200</code> · métricas Prometheus locais. Clientes remotos recebem <code>404</code> por padrão.</td></tr>
                 <tr><td><code>/ws</code></td><td>GET com upgrade</td><td>Upgrade WebSocket HTTP/1.1 com eco</td></tr>
                 <tr><td>Qualquer outro caminho</td><td>GET, HEAD</td><td><code>404</code> · <code>text/plain</code> — <code>not found</code></td></tr>
                 <tr><td>Qualquer caminho</td><td>Outros métodos, ou POST fora de <code>/</code></td><td><code>405</code> · <code>text/plain</code> — <code>method not allowed</code></td></tr>
@@ -354,6 +354,7 @@ not found
 
         <section class="doc-section">
           <h2 id="metricas">Métricas e logs</h2>
+          <p>Execute o comando na mesma máquina ou no mesmo contêiner do Vash. Se o proxy local usa loopback, bloqueie a rota no proxy. A opção <code>VASH_PUBLIC_METRICS=1</code> libera a coleta sem autenticação em todas as interfaces de escuta. Use apenas em rede controlada.</p>
           <p><code>GET /metrics</code> devolve texto no formato de exposição Prometheus (<code>version=0.0.4</code>). Os valores abaixo são ilustrativos.</p>
 <pre data-lang="sh" data-title="Terminal"><code>curl -s http://127.0.0.1:8080/metrics</code></pre>
 <pre data-lang="prom" data-kind="out" data-title="Saída"><code># TYPE vash_connections gauge

@@ -65,6 +65,12 @@ O servidor escuta em loopback por padrão. A configuração aceita
 PEM são obrigatórios ao habilitar a porta TLS. O harness gera sua
 própria identidade de teste.
 
+Consulte `http://127.0.0.1:8080/metrics` no mesmo host ou namespace de
+rede do processo. Um cliente remoto recebe 404 por padrão. Em rede
+protegida, `VASH_PUBLIC_METRICS=1` libera a coleta em todos os listeners
+sem autenticação. Se o proxy encaminha por loopback, bloqueie a rota
+no proxy. Veja a [revisão de AppSec](APPSEC.md).
+
 ## Catraca
 
 Selecione um perfil estável com `VASH_BENCH_PROFILE`. Os relatórios

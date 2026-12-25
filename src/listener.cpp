@@ -99,9 +99,9 @@ net::awaitable<void> accept(tcp::acceptor& listener, Metrics& metrics, ssl::cont
 
 int run(const Options& config) {
     Metrics metrics;
-    ssl::context tls(ssl::context::tls_server);
+    std::optional<ssl::context> tls;
     if (config.tls_port) {
-        configure_tls(tls, config.cert, config.key);
+        configure_tls(tls.emplace(ssl::context::tls_server), config.cert, config.key);
     }
     net::io_context io(1);
     tcp::acceptor plain(io, {config.address, config.port});
@@ -122,7 +122,7 @@ int run(const Options& config) {
     };
     net::co_spawn(io, accept(plain, metrics, nullptr), accept_stopped);
     if (encrypted) {
-        net::co_spawn(io, accept(*encrypted, metrics, &tls), accept_stopped);
+        net::co_spawn(io, accept(*encrypted, metrics, &*tls), accept_stopped);
     }
     std::cout << "{\"event\":\"listening\",\"port\":" << plain.local_endpoint().port()
               << ",\"tls_port\":" << (encrypted ? encrypted->local_endpoint().port() : 0)

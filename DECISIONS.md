@@ -118,3 +118,38 @@ NODE_PATH="$PWD/build/browser/node_modules" node tests/e2e/docs.cjs
 ```
 
 O teste também aceita uma URL local como primeiro argumento.
+
+## ADR 011 — Respostas e memória por conexão
+
+O corpo de uma resposta aponta para conteúdo imutável do binário ou
+para uma cópia das métricas mantida pela própria resposta. Cada stream
+HTTP/2 conserva essa cópia até o fim do envio. No HTTP/1.1, o Beast
+reutiliza três mensagens imutáveis para GET persistente. HEAD, fechamento
+e respostas dinâmicas têm mensagens próprias.
+
+Após consumir a entrada, o HTTP/2 reutiliza o mesmo buffer de 8 KiB
+para agrupar frames. Um frame maior segue diretamente para a escrita.
+A chamada seguinte de nghttp2 só ocorre quando os bytes anteriores já
+foram copiados ou transmitidos. A sessão mantém o prazo de escrita
+original para o lote inteiro.
+
+O contexto TLS só é criado quando há listener TLS. O linker descarta
+seções não referenciadas no binário Linux de distribuição.
+
+## ADR 012 — Acesso às métricas e páginas públicas
+
+O endereço TCP do par determina o acesso às métricas uma vez por
+conexão. A configuração explícita `VASH_PUBLIC_METRICS=1` permite
+coleta remota. A ausência de um endereço verificável restringe o acesso
+por padrão. O roteador aplica a mesma política em HTTP/1.1 e HTTP/2.
+As páginas usam uma política de segurança de conteúdo compatível com
+o Canvas, os scripts embutidos e o download de PNG.
+
+## ADR 013 — Alocação e validação no HTTP/1.1
+
+Após a análise sintática do Beast, uma passagem pelos campos verifica
+Host, enquadramento e Expect. O buffer de trabalho de 4.096 bytes reserva
+512 para campos curtos e 3.584 para leituras incrementais de corpo.
+O recurso de memória do C++ aloca espaço adicional para cabeçalhos maiores
+e libera tudo ao fim da requisição. Os limites de protocolo permanecem
+os mesmos. O parser é destruído antes do recurso que sustenta seus campos.

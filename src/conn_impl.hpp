@@ -1,6 +1,7 @@
 #pragma once
 
 #include "conn.hpp"
+#include "h1.hpp"
 #include "h2.hpp"
 #include "parser.hpp"
 #include "router.hpp"
@@ -15,12 +16,25 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <memory>
+#include <tuple>
 
 namespace vash {
 namespace beast = boost::beast;
 namespace ws = beast::websocket;
 inline constexpr auto as_result = net::as_tuple(net::use_awaitable);
+
+inline MetricsAccess metrics_access(tcp::socket& socket) {
+    // Trust only the transport peer, never HTTP forwarding headers.
+    const auto* setting = std::getenv("VASH_PUBLIC_METRICS");
+    if (setting && std::string_view(setting) == "1") {
+        return MetricsAccess::allow;
+    }
+    beast::error_code ec;
+    const auto peer = socket.remote_endpoint(ec);
+    return !ec && peer.address().is_loopback() ? MetricsAccess::allow : MetricsAccess::deny;
+}
 
 inline bool failed(beast::error_code ec, Metrics& metrics) {
     if (ec == beast::error::timeout || ec == net::error::timed_out) {
@@ -89,15 +103,13 @@ net::awaitable<void> websocket(Stream& stream, const RequestParser& parser, Metr
 
 template <class Stream>
 net::awaitable<void> send_h1(Stream& stream, Reply reply, bool keep_alive, bool head, Metrics& metrics) {
-    http::response<http::string_body> response{static_cast<http::status>(reply.status), 11};
-    response.set(http::field::content_type, reply.type);
-    response.keep_alive(keep_alive);
-    response.content_length(reply.body.size());
-    if (!head) {
-        response.body() = std::move(reply.body);
-    }
     beast::get_lowest_layer(stream).expires_after(write_deadline);
-    auto [ec, size] = co_await http::async_write(stream, response, as_result);
+    std::optional<H1Message> local;
+    const auto* response = keep_alive && !head ? cached_h1(reply) : nullptr;
+    if (!response) {
+        response = &local.emplace(make_h1(reply, keep_alive, head));
+    }
+    auto [ec, size] = co_await http::async_write(stream, *response, as_result);
     static_cast<void>(size);
     failed(ec, metrics);
     if (ec) {
@@ -109,9 +121,15 @@ template <class Stream>
 net::awaitable<void> http1(Stream& stream, beast::flat_buffer& input, Metrics& metrics,
                           H2::Clock::time_point until = H2::Clock::now() + request_deadline) {
     auto& transport = beast::get_lowest_layer(stream);
+    const auto access = metrics_access(transport.socket());
     for (;;) {
         transport.expires_at(until);
-        RequestParser parser;
+        // Reserve part of the body scratch space for common header fields.
+        // Larger requests still use Beast's normal header and field limits.
+        constexpr std::size_t inline_bytes = 512;
+        alignas(std::max_align_t) std::array<char, 4096> scratch;
+        std::pmr::monotonic_buffer_resource arena(scratch.data(), inline_bytes);
+        RequestParser parser(std::piecewise_construct, std::tuple<>{}, std::make_tuple(&arena));
         unsigned status = 0;
         std::size_t scan = 0;
         for (;;) {
@@ -145,7 +163,7 @@ net::awaitable<void> http1(Stream& stream, beast::flat_buffer& input, Metrics& m
 
         const auto& req = parser.get();
         const auto target = *request_path(req.method_string(), req.target());
-        const auto header_count = std::distance(req.begin(), req.end());
+        const auto header_count = parser.is_done() ? 0 : std::distance(req.begin(), req.end());
         if (ws::is_upgrade(req)) {
             if (target == "/ws" && parser.is_done() && input.size() == 0) {
                 co_await websocket(stream, parser, metrics);
@@ -155,12 +173,13 @@ net::awaitable<void> http1(Stream& stream, beast::flat_buffer& input, Metrics& m
             co_await send_h1(stream, {400, "text/plain", "invalid upgrade\n"}, false, false, metrics);
             co_return;
         }
-        transport.expires_after(request_deadline);
-        std::array<char, 4096> discard;
+        if (!parser.is_done()) {
+            transport.expires_after(request_deadline);
+        }
         while (!parser.is_done()) {
             auto& body = parser.get().body();
-            body.data = discard.data();
-            body.size = discard.size();
+            body.data = scratch.data() + inline_bytes;
+            body.size = scratch.size() - inline_bytes;
             auto [ec, count] = co_await http::async_read_some(stream, input, parser, as_result);
             static_cast<void>(count);
             if (ec && ec != http::error::need_buffer) {
@@ -175,14 +194,14 @@ net::awaitable<void> http1(Stream& stream, beast::flat_buffer& input, Metrics& m
                 co_return;
             }
         }
-        if (header_count != std::distance(req.begin(), req.end())) {
+        if (header_count && header_count != std::distance(req.begin(), req.end())) {
             ++metrics.rejected;
             co_await send_h1(stream, {400, "text/plain", "unexpected trailer\n"}, false, false, metrics);
             co_return;
         }
         ++metrics.h1_requests;
         const bool keep_alive = req.keep_alive();
-        co_await send_h1(stream, route(req.method_string(), target, metrics), keep_alive,
+        co_await send_h1(stream, route(req.method_string(), target, metrics, access), keep_alive,
                          req.method() == http::verb::head, metrics);
         if (!keep_alive) {
             co_return;
@@ -193,18 +212,30 @@ net::awaitable<void> http1(Stream& stream, beast::flat_buffer& input, Metrics& m
 
 template <class Stream>
 net::awaitable<void> http2(Stream& stream, beast::flat_buffer& initial, Metrics& metrics) {
-    H2 session(metrics);
     auto& transport = beast::get_lowest_layer(stream);
-    std::array<unsigned char, 8192> input;
+    H2 session(metrics, metrics_access(transport.socket()));
+    std::array<unsigned char, 8192> buffer;
     bool accepted = true;
     for (;;) {
         // Flush promptly so the peer receives SETTINGS and flow-control updates.
         transport.expires_at(std::min(H2::Clock::now() + write_deadline, session.deadline()));
-        for (auto bytes = session.next_output(); !bytes.empty(); bytes = session.next_output()) {
-            auto [ec, written] = co_await net::async_write(stream, net::buffer(bytes.data(), bytes.size()),
-                                                           as_result);
-            if (failed(ec, metrics) || written != bytes.size()) {
+        auto bytes = session.next_output();
+        while (!bytes.empty()) {
+            // receive() has consumed the input. Reuse its storage before nghttp2
+            // invalidates each frame on the next call to next_output().
+            std::size_t used = 0;
+            while (!bytes.empty() && bytes.size() <= buffer.size() - used) {
+                std::copy(bytes.begin(), bytes.end(), buffer.begin() + used);
+                used += bytes.size();
+                bytes = session.next_output();
+            }
+            const net::const_buffer batch{used ? buffer.data() : bytes.data(), used ? used : bytes.size()};
+            auto [ec, written] = co_await net::async_write(stream, batch, as_result);
+            if (failed(ec, metrics) || written != batch.size()) {
                 co_return;
+            }
+            if (!used) {
+                bytes = session.next_output();
             }
         }
         if (!accepted || !session.wants_input()) {
@@ -220,11 +251,11 @@ net::awaitable<void> http2(Stream& stream, beast::flat_buffer& initial, Metrics&
             initial.consume(bytes.size());
         } else {
             transport.expires_at(session.deadline());
-            auto [ec, count] = co_await stream.async_read_some(net::buffer(input), as_result);
+            auto [ec, count] = co_await stream.async_read_some(net::buffer(buffer), as_result);
             if (failed(ec, metrics)) {
                 co_return;
             }
-            accepted = session.receive({input.data(), count});
+            accepted = session.receive({buffer.data(), count});
         }
     }
 }
