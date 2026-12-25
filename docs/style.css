@@ -432,22 +432,26 @@ a:hover { color: var(--cobalt-2); }
   line-height: 1.62;
   color: var(--ink-2);
 }
-.tags {
+.hero-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 16px 0 0;
-  padding: 0;
-  list-style: none;
+  gap: 10px;
+  margin-top: 16px;
 }
-.tags li {
-  padding: 2px 9px;
-  border: 1px solid #dde4f7;
-  border-radius: 999px;
-  background: #fff;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 550;
+.hero-actions a {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 14px;
+  border: 1px solid var(--cobalt);
+  border-radius: 9px;
+  color: var(--cobalt);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.hero-actions a:hover {
+  background: var(--cobalt);
+  color: #fff;
 }
 .hero-art { position: relative; min-height: 236px; }
 .hero-art canvas {

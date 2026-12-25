@@ -29,6 +29,11 @@ const assert = require('node:assert/strict');
     assert.deepEqual(anchors.missing, []);
     assert.deepEqual(anchors.duplicates, []);
     assert.ok(await page.locator('a[href="https://github.com/ktfth/vash"]').count());
+    const demo = 'https://vash-for-real.aldeia-viva.com.br';
+    for (const path of ['/', '/app', '/healthz']) {
+      const link = page.locator(`a[href="${demo}${path}"]`).first();
+      assert.ok(await link.isVisible(), `Link da demonstração ausente: ${path}`);
+    }
     for (const width of [1440, 1024, 768, 320, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(250);

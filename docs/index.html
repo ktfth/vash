@@ -130,9 +130,10 @@
             <p class="eyebrow">Documentação do servidor</p>
             <h1 id="titulo">Vash <span class="version" title="Versão desta documentação">1.0.0-lab</span></h1>
             <p class="lead">Vash é um servidor HTTP em C++20 para experimentos com HTTP/1.1, HTTP/2 e WebSocket. O binário inclui TLS, uma rota de saúde e métricas para o Prometheus.</p>
-            <ul class="tags" aria-label="Protocolos">
-              <li>HTTP/1.1</li><li>HTTP/2</li><li>WebSocket</li><li>Prometheus</li>
-            </ul>
+            <div class="hero-actions">
+              <a href="https://vash-for-real.aldeia-viva.com.br/" target="_blank" rel="noopener">Ver Vash em ação ↗</a>
+              <a href="https://vash-for-real.aldeia-viva.com.br/app" target="_blank" rel="noopener">Abrir Órbita ↗</a>
+            </div>
           </div>
           <div class="hero-art" aria-hidden="true">
             <canvas id="hero-canvas"></canvas>
@@ -153,7 +154,7 @@ build/release/vash --port 8080</code></pre>
 <pre data-lang="json" data-kind="out" data-title="Saída"><code>{"status":"ok"}</code></pre>
           <div class="callout note">
             <svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>
-            <p>Esta página é documentação estática e não é um endpoint do Vash. Todos os exemplos apontam para o servidor que você executa na própria máquina, em <code>127.0.0.1</code>.</p>
+            <p>Esta página é documentação estática e não é um endpoint do Vash. Os exemplos usam uma instância local em <code>127.0.0.1</code>. Para conferir o Vash em execução no Fly.io pela Vercel, <a href="https://vash-for-real.aldeia-viva.com.br/healthz" target="_blank" rel="noopener">consulte /healthz na demonstração pública</a>.</p>
           </div>
         </section>
 
