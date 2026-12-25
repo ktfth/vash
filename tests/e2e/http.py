@@ -81,10 +81,12 @@ def end_to_end(server):
     with connect(server.port) as sock, sock.makefile("rb") as peer:
         sock.sendall(request.replace(b"GET", b"HEAD") + request)
         status, headers, payload = response(peer, head=True)
-        require(status == 200 and int(headers[b"content-length"]) == 5 and payload == b"", "HEAD h1")
-        require(response(peer)[2] == b"vash\n", "pipeline HTTP/1.1")
+        status_get, fields, home = response(peer)
+        require(status_get == 200 and fields[b"content-type"].startswith(b"text/html")
+                and b"<title>Vash</title>" in home and b'href="/app"' in home, "home HTTP/1.1")
+        require(status == 200 and int(headers[b"content-length"]) == len(home) and payload == b"", "HEAD h1")
     body, version, status = curl(server, "/", "h2-head", protocol="--http2", tls=True, extra=("--head",))
-    require(status == 200 and version == "2" and "content-length: 5" in body.lower(), "HEAD h2")
+    require(status == 200 and version == "2" and f"content-length: {len(home)}" in body.lower().splitlines(), "HEAD h2")
     body, version, status = curl(server, "/", "h2-post", protocol="--http2", tls=True, extra=("-d", "abc"))
     require((body, version, status) == ("vash\n", "2", 200), "POST h2")
 

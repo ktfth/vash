@@ -1,4 +1,5 @@
 #include "router.hpp"
+#include "app.hpp"
 
 #include <sstream>
 
@@ -34,8 +35,14 @@ Reply route(std::string_view method, std::string_view target, const Metrics& met
     if (path == "/metrics") {
         return {200, "text/plain; version=0.0.4", metrics.render()};
     }
-    if (path == "/") {
+    if (path == "/app" || path == "/app/") {
+        return {200, "text/html; charset=utf-8", studio};
+    }
+    if (method == "POST") {
         return {200, "text/plain", "vash\n"};
+    }
+    if (path == "/" || path == "/inicio" || path == "/inicio/") {
+        return {200, "text/html; charset=utf-8", home_page};
     }
     return {404, "text/plain", "not found\n"};
 }

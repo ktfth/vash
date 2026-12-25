@@ -45,5 +45,17 @@ Mantida a afinidade para o benchmark. A melhora observada pertence à
 configuração da carga. A referência inicial permanece como base de
 comparação até a aceitação de uma nova coleta.
 
+## 2026-12-24 — Aplicação incorporada
+
+O teste da rota `/app` reproduziu o 404 inicial e passou com a página
+incorporada. O Chrome recebeu HTTP 200, gerou o PNG e executou os
+controles sem erros JavaScript em uma sessão com larguras de 1440
+e 390 px. Mantida a página na rota dedicada.
+
+A página inicial passou de 5 bytes para 1.585 bytes. O teste de
+pipeline verifica o tamanho informado por HEAD contra o HTML de GET.
+O Chrome abriu a página pelo HTTPS da tailnet e navegou até o Órbita.
+Os benchmarks continuam usando a raiz, agora com a resposta HTML.
+
 Para cada experimento, registre hipótese, comando, perfil, valores
 antes e depois e decisão de manter ou reverter.

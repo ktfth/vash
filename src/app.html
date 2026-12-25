@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Órbita · Estúdio generativo</title>
+<link rel="icon" href="data:,">
+<style>
+* { box-sizing:border-box }
+:root { color-scheme:dark; --lime:#c9fa74; --line:#323336; --muted:#a3a5ac }
+body { margin:0; background:#101113; color:#f4f5f5; font:15px "Segoe UI",sans-serif }
+header,main { width:min(1180px,92%); margin:auto }
+header,.row,button,.brand,.foot { display:flex; align-items:center }
+header,.row,.foot { justify-content:space-between }
+header { height:96px }
+.brand { gap:14px }
+strong { font-size:27px; letter-spacing:-1.2px; font-weight:650 }
+.brand span { border-left:1px solid #424345; padding-left:16px; color:var(--muted) }
+.mark { position:relative; width:32px; height:32px; color:var(--lime) }
+.mark::before,.mark::after,.mark i { content:""; position:absolute; inset:0 8px; border-radius:100%; border:1.7px solid }
+.mark::before { transform:rotate(60deg) }
+.mark::after { transform:rotate(-60deg) }
+button { border:1px solid #414247; border-radius:10px; background:transparent; color:inherit;
+  height:44px; justify-content:center; gap:10px; cursor:pointer; padding:0 18px; font:600 14px "Segoe UI",sans-serif }
+button:hover { background:#ffffff0e; border-color:#888 }
+button:focus-visible,input:focus-visible { outline:2px solid white; outline-offset:4px }
+#save { background:var(--lime); color:#12170e; border:none }
+#save:hover { background:#dcffa7 }
+svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:22px }
+figure,aside { margin:0; border:1px solid var(--line); border-radius:20px; overflow:hidden }
+figure { position:relative; background:#07090e; min-height:clamp(600px,74vh,830px) }
+canvas { width:100%; height:100%; position:absolute; object-fit:contain }
+aside { padding:28px; background:#191a1d; display:flex; flex-direction:column; gap:25px }
+h1 { margin:0; font-size:23px; font-weight:600; letter-spacing:-.6px }
+#reset { width:34px; height:34px; padding:0; border:none; color:#c3c4c8 }
+section { border-top:1px solid var(--line); padding-top:22px }
+h2 { margin:0 0 18px; font:600 11px "Segoe UI",sans-serif; color:var(--muted); letter-spacing:1.7px; text-transform:uppercase }
+output,.foot { font:13px Consolas,monospace }
+output { color:var(--lime) }
+input { appearance:none; height:4px; width:100%; margin:18px 0 5px; border-radius:8px; cursor:pointer }
+input::-webkit-slider-thumb { appearance:none; background:var(--lime); width:15px; height:15px; border-radius:50% }
+input::-moz-range-thumb { background:var(--lime); border:none; width:15px; height:15px; border-radius:50% }
+.slider + .slider { margin-top:21px }
+#palettes { display:flex; gap:10px; margin-bottom:15px }
+#palettes button { flex:1; height:41px; border-radius:9px; padding:3px; border:2px solid transparent; background-clip:content-box }
+#palettes button[aria-pressed=true] { border-color:white }
+.paletteName { color:#c4c5cb; font-size:14px }
+#mix { margin-top:auto; min-height:46px }
+.foot { position:absolute; inset:auto 22px 21px; color:#b9b9c5; pointer-events:none }
+.foot button { pointer-events:auto; border-radius:50%; padding:0; width:44px; background:#161820cc }
+@media(max-width:850px) {
+  main { grid-template-columns:1fr; padding-bottom:22px }
+  header { height:78px }
+  .brand span { display:none }
+  figure { min-height:0; aspect-ratio:1 }
+  aside { padding:22px }
+  .foot { inset:auto 14px 14px }
+}
+</style>
+<header>
+  <div class="brand"><div class="mark"><i></i></div><strong>Órbita</strong><span>Estúdio generativo</span></div>
+  <button id="save"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Baixar PNG</button>
+</header>
+<main>
+  <figure>
+    <canvas width="1600" height="1400" aria-label="Escultura de luz formada por curvas sobrepostas"></canvas>
+    <div class="foot">
+      <button id="play" aria-label="Pausar animação"><svg viewBox="0 0 24 24"><path id="symbol" d="M9 6v12m6-12v12" stroke-width="3"/></svg></button>
+      <span>1600 × 1400 px</span>
+    </div>
+  </figure>
+  <aside>
+    <div class="row"><h1>Composição</h1><button id="reset" title="Restaurar padrão" aria-label="Restaurar padrão">
+      <svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg>
+    </button></div>
+    <section><h2>Paleta de cores</h2><div id="palettes"></div><div class="paletteName" aria-live="polite"></div></section>
+    <section><h2>Geometria</h2><div id="controls"></div></section>
+    <button id="mix"><svg viewBox="0 0 24 24"><path d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3"/></svg>Gerar variação</button>
+  </aside>
+</main>
+<script>
+const get = selector => document.querySelector(selector);
+const canvas = get("canvas");
+const ctx = canvas.getContext("2d");
+const palettes = [
+  ["Aurora", "#58f8d9", "#3c9bff", "#9760ff", "#ff86c7"],
+  ["Pôr do sol", "#ffdf72", "#ff833b", "#ff416c", "#bd57ff"],
+  ["Lagoa", "#dbfb69", "#5df696", "#00b9bd", "#4261ff"],
+  ["Ultravioleta", "#79bbff", "#8358ff", "#ed55ff", "#ff994e"],
+  ["Prata", "#ffffff", "#a2bed7", "#8091aa", "#fbfaff"]
+];
+const settings = [
+  ["Ondulações", 2, 9, 3], ["Torção", 0, 100, 56],
+  ["Densidade", 24, 170, 118], ["Amplitude", 10, 100, 74]
+];
+let palette = 0, phase = 0, running = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+const inputs = settings.map(([label,min,max,value],i) => {
+  const box = document.createElement("div");
+  box.className = "slider";
+  box.innerHTML = '<div class="row"><label for="s'+i+'">'+label+'</label><output></output></div>'+
+    '<input type="range" id="s'+i+'" min="'+min+'" max="'+max+'" value="'+value+'">';
+  get("#controls").append(box);
+  const input = box.querySelector("input");
+  input.oninput = refresh;
+  return input;
+});
+palettes.forEach(([name,...colors],i) => {
+  const choice = document.createElement("button");
+  choice.setAttribute("aria-label",name);
+  choice.style.backgroundImage = "linear-gradient(125deg,"+colors.join(",")+")";
+  choice.onclick = () => { palette = i; refresh(); };
+  get("#palettes").append(choice);
+});
+function refresh() {
+  inputs.forEach(input => {
+    const p = (input.value-input.min)/(input.max-input.min)*100;
+    input.parentNode.querySelector("output").value = input.value;
+    input.style.background = "linear-gradient(to right,#c9fa74 "+p+"%,#404145 "+p+"%)";
+  });
+  get(".paletteName").textContent = palettes[palette][0];
+  document.querySelectorAll("#palettes button").forEach((b,i) => b.setAttribute("aria-pressed",i===palette));
+  draw();
+}
+const tau = Math.PI*2;
+function draw() {
+  const [waves,twist,count,amp] = inputs.map(input => +input.value);
+  const [,a,b,c,d] = palettes[palette];
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = "#07090e";
+  ctx.fillRect(0,0,1600,1400);
+  const glow = ctx.createRadialGradient(800,700,80,800,700,700);
+  glow.addColorStop(0,c+"26");
+  glow.addColorStop(1,c+"00");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0,0,1600,1400);
+  const gradient = ctx.createLinearGradient(300,300,1300,1100);
+  [a,b,c,d].forEach((color,i) => gradient.addColorStop(i/3,color));
+  ctx.strokeStyle = gradient;
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineWidth = 1.65;
+  ctx.globalAlpha = 0.64;
+  for(let j=0;j<count;j++) {
+    const f = j/(count-1);
+    ctx.beginPath();
+    for(let i=0;i<=360;i++) {
+      const t = i*tau/360;
+      const angle = t + (f-.5)*twist*.018 + .12*Math.sin(phase);
+      const r = 282 + f*210 + amp*1.85*Math.sin(waves*t+phase+f*2.7)
+                + 42*Math.cos(2*t-phase-f*3);
+      const x = 800 + r*Math.cos(angle) + 68*Math.sin(t*2+phase+f*4);
+      const y = 700 + r*.89*Math.sin(angle) + 69*Math.cos(t*2-phase+f*3);
+      ctx.lineTo(x,y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+let last = 0;
+function animate(now) {
+  if(!running) return;
+  if(now-last >= 50) {
+    phase += Math.min(100,now-last)*.00026;
+    last = now;
+    draw();
+  }
+  requestAnimationFrame(animate);
+}
+function playback() {
+  const label = running ? "Pausar animação" : "Iniciar animação";
+  get("#play").setAttribute("aria-label",label);
+  get("#play").title = label;
+  get("#symbol").setAttribute("d",running ? "M9 6v12m6-12v12" : "M8 5l10 7-10 7Z");
+}
+get("#play").onclick = () => {
+  running = !running;
+  playback();
+  if(running) requestAnimationFrame(animate);
+};
+get("#mix").onclick = () => {
+  inputs.forEach(input => input.value = +input.min + Math.random()*(input.max-input.min));
+  phase = Math.random()*tau;
+  refresh();
+};
+get("#reset").onclick = () => {
+  inputs.forEach(input => input.value = input.defaultValue);
+  phase = palette = 0;
+  refresh();
+};
+get("#save").onclick = () => canvas.toBlob(blob => {
+  const link = document.createElement("a");
+  link.download = "orbita.png";
+  link.href = URL.createObjectURL(blob);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),1000);
+});
+refresh();
+playback();
+if(running) requestAnimationFrame(animate);
+</script>
+</html>

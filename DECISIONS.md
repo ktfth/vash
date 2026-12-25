@@ -89,3 +89,16 @@ Linux, um para o servidor e outro compartilhado pelas duas threads
 do cliente. O placar registra os CPUs lógicos selecionados. Com um único
 núcleo disponível, os processos herdam a afinidade do executor.
 A carga, os percentis e a tolerância continuam definidos por protocolo.
+
+## ADR 009 — Aplicação de demonstração
+
+O CMake incorpora `src/app.html` como texto UTF-8. A rota `/app`
+serve HTML, CSS e JavaScript em uma resposta. O navegador desenha
+as curvas com Canvas 2D e exporta o PNG localmente. Para validar
+a interface e capturar a tela, usamos Chrome e Playwright Core 1.51.1
+em uma pasta de build isolada.
+
+A página inicial usa `GET /` e `HEAD /`. O alias `/inicio` permite
+que o Tailscale Serve encaminhe a raiz para essa página e `/app`
+para o estúdio sem compartilhar a rota de métricas. O proxy é uma
+configuração opcional do host.

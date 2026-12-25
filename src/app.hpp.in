@@ -1,0 +1,5 @@
+#pragma once
+namespace vash {
+inline constexpr char home_page[] = R"VashHTML(@HOME_HTML@)VashHTML";
+inline constexpr char studio[] = R"VashHTML(@APP_HTML@)VashHTML";
+}

@@ -3,6 +3,10 @@
 Laboratório HTTP em C++20. O binário `vash` disponibiliza HTTP/1.1,
 HTTP/2 com TLS e por prior knowledge, e eco WebSocket em `/ws`.
 `/healthz` responde em JSON e `/metrics` usa texto Prometheus.
+Abra `/` para acessar a página inicial do Vash. O botão leva a
+`/app`, o Órbita, um estúdio de arte generativa com
+controles de geometria, paletas e exportação em PNG. A página é
+incorporada ao binário durante a compilação.
 
 ## Verificação
 

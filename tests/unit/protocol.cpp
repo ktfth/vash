@@ -73,4 +73,15 @@ TEST(Router, HealthAndMethodSemantics) {
     EXPECT_EQ(vash::route("DELETE", "/healthz", metrics).status, 405);
     EXPECT_EQ(vash::route("GET", "/missing", metrics).status, 404);
 }
+
+TEST(Router, ServesEmbeddedStudio) {
+    vash::Metrics metrics;
+    const auto app = vash::route("GET", "/app?preview=1", metrics);
+    ASSERT_EQ(app.status, 200);
+    EXPECT_EQ(app.type, "text/html; charset=utf-8");
+    EXPECT_TRUE(app.body.starts_with("<!doctype html>"));
+    EXPECT_NE(app.body.find("<canvas"), std::string::npos);
+    EXPECT_EQ(vash::route("HEAD", "/app/", metrics).body.size(), app.body.size());
+    EXPECT_EQ(vash::route("POST", "/app", metrics).status, 405);
+}
 }

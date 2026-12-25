@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vash</title>
+<link rel="icon" href="data:,">
+<style>
+body{margin:0;background:#090a10;color:white;font-family:system-ui,sans-serif}
+main{min-height:100svh;display:grid;place-content:center;text-align:center;position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+h1{margin:0 0 .36em;font-size:clamp(88px,14vw,180px);line-height:1;letter-spacing:-.085em;padding-right:.08em}
+a{margin:auto;background:#c9fa74;color:#13190b;padding:15px 25px;border-radius:30px;text-decoration:none;font-weight:600}
+a:hover{background:#dfffa8}
+span{margin-left:13px}
+</style>
+<main>
+  <canvas aria-hidden="true"></canvas>
+  <h1>Vash</h1>
+  <a href="/app">Abrir Órbita <span>↗</span></a>
+</main>
+<script>
+const canvas = document.querySelector("canvas");
+function draw() {
+  const scale = Math.min(devicePixelRatio, 2);
+  const w = canvas.width = canvas.clientWidth * scale;
+  const h = canvas.height = canvas.clientHeight * scale;
+  const ctx = canvas.getContext("2d");
+  const colors = ctx.createLinearGradient(0,0,w,h);
+  ["#65f4d7","#408dfc","#986dff","#ef83d9"].forEach((c,i)=>colors.addColorStop(i/3,c));
+  ctx.strokeStyle = colors;
+  ctx.globalAlpha = .6;
+  ctx.lineWidth = scale;
+  for (let i=0; i<90; i++) {
+    const t = i/90;
+    ctx.beginPath();
+    ctx.ellipse(w/2,h/2,w*(.6+t*.13),h*(.28+t*.17),-.6+t*.68,0,2*Math.PI);
+    ctx.stroke();
+  }
+}
+draw();
+window.addEventListener("resize",draw);
+</script>
+</html>
