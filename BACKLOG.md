@@ -6,3 +6,4 @@
 | 2 | A versão de nghttp2 pode evoluir com testes permanentes de compatibilidade. | Conformidade | 146 casos do h2spec aprovados com a nova versão e limites em memória verdes. |
 | 3 | Um teste de navegador no CI pode detectar regressões visuais do Órbita. | Corretude de /app | Validar controles e exportação em duas larguras de tela. |
 | 4 | Agregar escritas de frames HTTP/2 diminui chamadas de sistema durante a multiplexação. | RPS e p99 em h2load | Ganho de RPS de pelo menos 5%, p99 dentro da tolerância e h2spec verde. |
+| 5 | Executar os exemplos da documentação no CI detecta mudanças de contrato. | Corretude dos exemplos | Conferir automaticamente as respostas documentadas de saúde, métricas e eco a cada mudança de rota. |

@@ -1,5 +1,7 @@
 # Vash
 
+[Documentação em português](https://vash.aldeia-viva.com.br/) · [Código da página](docs/)
+
 Laboratório HTTP em C++20. O binário `vash` disponibiliza HTTP/1.1,
 HTTP/2 com TLS e por prior knowledge, e eco WebSocket em `/ws`.
 `/healthz` responde em JSON e `/metrics` usa texto Prometheus.

@@ -102,3 +102,19 @@ A página inicial usa `GET /` e `HEAD /`. O alias `/inicio` permite
 que o Tailscale Serve encaminhe a raiz para essa página e `/app`
 para o estúdio sem compartilhar a rota de métricas. O proxy é uma
 configuração opcional do host.
+
+## ADR 010 — Documentação pública
+
+O projeto `vash-docs` na Vercel recebe apenas o HTML, o CSS e o JavaScript
+de `docs/`. Os exemplos usam uma instância local do Vash. O domínio
+`vash.aldeia-viva.com.br` serve a documentação sem expor o processo
+do laboratório, suas métricas ou certificados.
+
+Para validar uma publicação com Chrome e Node.js, execute na raiz do projeto
+
+```sh
+npm install --prefix build/browser playwright-core@1.51.1
+NODE_PATH="$PWD/build/browser/node_modules" node tests/e2e/docs.cjs
+```
+
+O teste também aceita uma URL local como primeiro argumento.

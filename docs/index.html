@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vash · Documentação</title>
+  <meta name="description" content="Documentação do Vash, laboratório HTTP em C++20 com HTTP/1.1, HTTP/2 (TLS/ALPN e prior knowledge), eco WebSocket, saúde em JSON e métricas Prometheus.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 6h6.4l5.6 13.2L21.6 6H28L18.6 27h-5.2z' fill='%231f45d8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 4l8.5 6.5V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="m3.5 6.5 1.3 1.3L7 5.5M3.5 12l1.3 1.3L7 11M3.5 17.5l1.3 1.3L7 16.5"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.7v8.6M18 10.2c0 4-4 4.3-12 6.1"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.5 3 8.2l9 4.8 9-4.8z"/><path d="m3 12.2 9 4.8 9-4.8M3 16.2l9 4.8 9-4.8"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><path d="M10 8.6v6.8l5.4-3.4z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h15m-3.5-3.5L19 8l-3.5 3.5M20 16H5m3.5 3.5L5 16l3.5-3.5"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.2 17.5a8.5 8.5 0 1 1 15.6 0"/><path d="m12 13.5 4-4.5"/><circle cx="12" cy="14" r="1.2"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3.5 20.5h17M6.5 17v-5M11 17V6.5M15.5 17v-8M20 17v-3"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3 4 7.3v9.4L12 21l8-4.3V7.3z"/><path d="m4 7.3 8 4.4 8-4.4M12 11.7V21"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4.5h11l-2.2 4 2.2 4h-11"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3.5 16.5 5.5-5.5 4 4 7.5-7.5"/><path d="M15 7.5h5.5V13"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7M12 17h.01"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/></symbol>
+    <symbol id="i-done" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.5M12 7.6h.01"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17h.01"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <button class="menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Abrir navegação">
+        <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg>
+      </button>
+
+      <a class="brand" href="#visao-geral" aria-label="Vash Docs, início da página">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M3.5 5.5h6.7L16 19.4l5.8-13.9h6.7L18.9 27h-5.8z" fill="#1f45d8"/>
+          <path d="M21.8 5.5h6.7l-6.6 14.8-3.3-7.1z" fill="#4f7bff"/>
+          <path d="M13.1 27h5.8l-2.9-7.6z" fill="#1736b0"/>
+        </svg>
+        <span class="brand-word">Vash</span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-docs">Docs</span>
+      </a>
+
+      <div class="search" role="search">
+        <label class="sr-only" for="search-input">Buscar na documentação</label>
+        <div class="search-field">
+          <svg class="ico search-ico" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="search-input" type="search" placeholder="Buscar na documentação" autocomplete="off" spellcheck="false"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results">
+          <kbd class="search-kbd" aria-hidden="true"><span class="kbd-mod">Ctrl</span> K</kbd>
+        </div>
+        <ul id="search-results" class="search-results" role="listbox" aria-label="Resultados da busca" hidden></ul>
+      </div>
+
+      <a class="gh-link" href="https://github.com/ktfth/vash" rel="noopener">
+        <svg viewBox="0 0 24 24" class="gh-ico" aria-hidden="true"><path fill="currentColor" d="M12 .6a11.4 11.4 0 0 0-3.6 22.2c.57.1.78-.25.78-.55v-2c-3.17.69-3.84-1.36-3.84-1.36-.52-1.32-1.27-1.67-1.27-1.67-1.04-.71.08-.7.08-.7 1.15.08 1.75 1.18 1.75 1.18 1.02 1.75 2.68 1.25 3.33.95.1-.74.4-1.25.73-1.53-2.53-.29-5.2-1.27-5.2-5.64 0-1.25.45-2.27 1.18-3.07-.12-.29-.51-1.45.11-3.02 0 0 .96-.31 3.14 1.17a10.9 10.9 0 0 1 5.72 0c2.18-1.48 3.14-1.17 3.14-1.17.62 1.57.23 2.73.11 3.02.74.8 1.18 1.82 1.18 3.07 0 4.38-2.67 5.35-5.22 5.63.41.36.78 1.06.78 2.13v3.16c0 .31.2.66.79.55A11.4 11.4 0 0 0 12 .6Z"/></svg>
+        <span class="gh-text">GitHub</span>
+      </a>
+    </div>
+  </header>
+
+  <div class="scrim" hidden></div>
+
+  <div class="layout">
+    <nav id="sidebar" class="sidebar" aria-label="Navegação da documentação">
+      <div class="nav-group">
+        <p class="nav-label">Começar</p>
+        <ul>
+          <li><a href="#visao-geral"><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg>Visão geral</a></li>
+          <li><a href="#inicio-rapido"><svg class="ico" aria-hidden="true"><use href="#i-zap"/></svg>Início rápido</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">Instalação</p>
+        <ul>
+          <li><a href="#requisitos"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Requisitos</a></li>
+          <li><a href="#codigo-fonte"><svg class="ico" aria-hidden="true"><use href="#i-branch"/></svg>Código-fonte</a></li>
+          <li><a href="#preparar-ambiente"><svg class="ico" aria-hidden="true"><use href="#i-terminal"/></svg>Preparar o ambiente</a></li>
+          <li><a href="#compilar"><svg class="ico" aria-hidden="true"><use href="#i-layers"/></svg>Compilar com CMake</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">Uso</p>
+        <ul>
+          <li><a href="#executar"><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg>Executar</a></li>
+          <li><a href="#opcoes-cli"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>Opções de linha de comando</a></li>
+          <li><a href="#tls-http2"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>TLS e HTTP/2</a></li>
+          <li><a href="#websocket"><svg class="ico" aria-hidden="true"><use href="#i-swap"/></svg>WebSocket</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">Referência</p>
+        <ul>
+          <li><a href="#rotas"><svg class="ico" aria-hidden="true"><use href="#i-route"/></svg>Rotas e métodos</a></li>
+          <li><a href="#limites"><svg class="ico" aria-hidden="true"><use href="#i-gauge"/></svg>Limites</a></li>
+          <li><a href="#metricas"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg>Métricas e logs</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">Operação</p>
+        <ul>
+          <li><a href="#docker"><svg class="ico" aria-hidden="true"><use href="#i-box"/></svg>Docker</a></li>
+          <li><a href="#placar"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg>Placar com make score</a></li>
+          <li><a href="#catraca"><svg class="ico" aria-hidden="true"><use href="#i-trend"/></svg>Catraca de desempenho</a></li>
+          <li><a href="#problemas"><svg class="ico" aria-hidden="true"><use href="#i-help"/></svg>Solução de problemas</a></li>
+        </ul>
+      </div>
+    </nav>
+
+    <main id="conteudo" class="content" tabindex="-1">
+      <article class="article">
+
+        <section id="visao-geral" class="hero" aria-labelledby="titulo">
+          <div class="hero-text">
+            <p class="eyebrow">Documentação do servidor</p>
+            <h1 id="titulo">Vash <span class="version" title="Versão desta documentação">1.0.0-lab</span></h1>
+            <p class="lead">Vash é um servidor HTTP em C++20 para experimentos com HTTP/1.1, HTTP/2 e WebSocket. O binário inclui TLS, uma rota de saúde e métricas para o Prometheus.</p>
+            <ul class="tags" aria-label="Protocolos">
+              <li>HTTP/1.1</li><li>HTTP/2</li><li>WebSocket</li><li>Prometheus</li>
+            </ul>
+          </div>
+          <div class="hero-art" aria-hidden="true">
+            <canvas id="hero-canvas"></canvas>
+          </div>
+        </section>
+
+        <section class="doc-section first">
+          <h2 id="inicio-rapido">Início rápido</h2>
+          <p>Em um Ubuntu 24.04 x86_64 (ou WSL) com Docker e Buildx já instalados, clone o repositório, prepare as ferramentas, compile e inicie o servidor na porta HTTP local.</p>
+<pre data-lang="sh" data-title="Terminal"><code>git clone https://github.com/ktfth/vash.git
+cd vash
+bash tools/setup-ubuntu.sh        # uma vez; instala as ferramentas do CI
+cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release
+cmake --build build/release --parallel 2
+build/release/vash --port 8080</code></pre>
+          <p>Em outro terminal, consulte a rota de saúde:</p>
+<pre data-lang="sh" data-title="Terminal"><code>curl -s http://127.0.0.1:8080/healthz</code></pre>
+<pre data-lang="json" data-kind="out" data-title="Saída"><code>{"status":"ok"}</code></pre>
+          <div class="callout note">
+            <svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>
+            <p>Esta página é documentação estática e não é um endpoint do Vash. Todos os exemplos apontam para o servidor que você executa na própria máquina, em <code>127.0.0.1</code>.</p>
+          </div>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="requisitos">Requisitos</h2>
+          <p>O ambiente de referência é o mesmo do CI: <strong>Ubuntu 24.04 x86_64</strong>, nativo ou em <strong>WSL</strong>. Docker e Buildx precisam estar instalados <em>antes</em> da preparação e acessíveis ao seu usuário, sem <code>sudo</code>.</p>
+<pre data-lang="sh" data-title="Verificar o ambiente"><code>uname -m                                  # esperado: x86_64
+. /etc/os-release &amp;&amp; echo "$VERSION_ID"   # esperado: 24.04
+docker version --format '{{.Server.Version}}'
+docker buildx version</code></pre>
+          <p>Os binários de distribuição dependem da glibc do Linux. As bibliotecas da aplicação são ligadas estaticamente; o sistema fornece a glibc e o carregador ELF.</p>
+          <h3 id="requisitos-wsl">WSL no Windows</h3>
+          <p>Use uma distribuição Ubuntu 24.04 e rode os comandos dentro dela. Para executar o placar a partir do Windows em uma distribuição específica, veja <a href="#placar-wsl">a seleção de distribuição</a>.</p>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="codigo-fonte">Código-fonte</h2>
+          <p>O repositório público está em <a href="https://github.com/ktfth/vash" rel="noopener">github.com/ktfth/vash</a>.</p>
+<pre data-lang="sh" data-title="Terminal"><code>git clone https://github.com/ktfth/vash.git
+cd vash</code></pre>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="preparar-ambiente">Preparar o ambiente</h2>
+          <p>Execute o script de provisionamento uma vez. Ele instala as ferramentas usadas pelo CI e depende de Bash, <code>sudo</code>, <code>tar</code> e coreutils.</p>
+<pre data-lang="sh" data-title="Terminal"><code>bash tools/setup-ubuntu.sh</code></pre>
+          <p>Para preparar um Linux manualmente, o conjunto necessário é:</p>
+          <ul class="chips">
+            <li>CMake</li><li>Make</li><li>GCC</li><li>Clang 18 com o runtime</li><li>Boost ≥ 1.81</li><li>OpenSSL ≥ 3</li><li>nghttp2 ≥ 1.59</li><li>GoogleTest</li><li>Python 3</li><li>curl com HTTP/2</li><li>OpenSSL CLI</li><li>h2load</li><li>wrk</li><li>Docker com Buildx</li><li>h2spec 2.6.0</li>
+          </ul>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="compilar">Compilar com CMake</h2>
+          <p>O caminho direto usa as bibliotecas da distribuição:</p>
+<pre data-lang="sh" data-title="Terminal"><code>cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release
+cmake --build build/release --parallel 2</code></pre>
+          <p>A página inicial (<code>/</code>) e o estúdio Órbita (<code>/app</code>) são incorporados ao binário durante a compilação; não há arquivos estáticos para copiar junto.</p>
+
+          <h3 id="compilar-vcpkg">Pelo manifesto vcpkg</h3>
+          <p>Use um checkout do vcpkg com histórico que inclua a revisão de <code>builtin-baseline</code> e a porta nghttp2 1.64.0. O build verificado usa o catálogo de 2025.06.13 e o triplet <code>x64-linux</code>. Além das ferramentas do CI, instale Git, Ninja, zip, unzip, autoconf, automake e libtool. Após o bootstrap do vcpkg, compile em uma pasta separada das bibliotecas da distribuição:</p>
+<pre data-lang="sh" data-title="Terminal"><code>cmake -S . -B build/manifest -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+cmake --build build/manifest --parallel 2
+ctest --test-dir build/manifest --output-on-failure</code></pre>
+          <div class="callout note">
+            <svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>
+            <p>O manifesto fixa nghttp2 1.64.0 porque a versão 1.65 removeu as prioridades da RFC 7540, cobertas pelo h2spec. Ao atualizar o catálogo, a suíte integral do h2spec continua obrigatória.</p>
+          </div>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="executar">Executar</h2>
+          <p>O servidor escuta em loopback por padrão. Inicie apenas a porta HTTP ou acrescente a porta TLS:</p>
+<pre data-lang="sh" data-title="Terminal"><code>build/release/vash --port 8080
+# ou, com TLS (veja a seção TLS e HTTP/2)
+build/release/vash --port 8080 --tls-port 8443 --cert cert.pem --key key.pem</code></pre>
+          <p>Verifique a saúde e o protocolo negociado:</p>
+<pre data-lang="sh" data-title="Terminal"><code>curl -s http://127.0.0.1:8080/healthz
+curl -s -o /dev/null -w '%{http_version} %{http_code}\n' http://127.0.0.1:8080/healthz</code></pre>
+<pre data-lang="text" data-kind="out" data-title="Saída"><code>{"status":"ok"}
+1.1 200</code></pre>
+          <p>No navegador, <code>http://127.0.0.1:8080/</code> abre a página inicial e <code>/app</code> abre o Órbita, um estúdio de arte generativa com controles de geometria, paletas e exportação PNG feita no próprio navegador.</p>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="opcoes-cli">Opções de linha de comando</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Opção</th><th scope="col">Descrição</th></tr></thead>
+              <tbody>
+                <tr><td><code>--port N</code></td><td>Porta HTTP, padrão <code>8080</code>, com HTTP/1.1, HTTP/2 por prior knowledge e upgrade WebSocket. <code>0</code> escolhe uma porta efêmera.</td></tr>
+                <tr><td><code>--tls-port N</code></td><td>Porta HTTPS com TLS e ALPN <code>h2</code>. Exige <code>--cert</code> e <code>--key</code>.</td></tr>
+                <tr><td><code>--cert ARQUIVO</code></td><td>Certificado em PEM, lido na inicialização.</td></tr>
+                <tr><td><code>--key ARQUIVO</code></td><td>Chave privada em PEM correspondente ao certificado.</td></tr>
+                <tr><td><code>--bind ENDEREÇO</code></td><td>Endereço de escuta, padrão <code>127.0.0.1</code>.</td></tr>
+                <tr><td><code>--help</code></td><td>Mostra a ajuda das opções de linha de comando.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout warn">
+            <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>
+            <p>Ao usar <code>--bind</code> com um endereço fora do loopback, o servidor fica acessível a outras máquinas da rede. Lembre que <code>/metrics</code> é servido sem autenticação.</p>
+          </div>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="tls-http2">TLS e HTTP/2</h2>
+          <p>HTTP/2 é negociado de duas formas: por ALPN <code>h2</code> na porta TLS, ou por <em>prior knowledge</em> (h2c) na porta HTTP. O framing, o HPACK e o controle de fluxo ficam a cargo do nghttp2.</p>
+
+          <h3 id="tls-certificado">Certificado PEM local</h3>
+          <p>Um certificado e sua chave PEM são obrigatórios para habilitar a porta TLS, e a versão mínima do protocolo é TLS 1.2. Para testes locais, gere uma identidade autoassinada de curta duração. Não envie o <code>key.pem</code> de teste ao Git, nem o <code>cert.pem</code> gerado junto.</p>
+<pre data-lang="sh" data-title="Terminal"><code>openssl req -x509 -newkey rsa:2048 -nodes -days 7 \
+  -keyout key.pem -out cert.pem -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+build/release/vash --port 8080 --tls-port 8443 --cert cert.pem --key key.pem</code></pre>
+
+          <h3 id="tls-alpn">HTTP/2 com ALPN</h3>
+<pre data-lang="sh" data-title="Terminal"><code>curl -s --http2 --cacert cert.pem -o /dev/null \
+  -w '%{http_version} %{http_code}\n' https://localhost:8443/healthz
+openssl s_client -connect 127.0.0.1:8443 -alpn h2 &lt;/dev/null 2&gt;/dev/null | grep -i '^alpn'</code></pre>
+<pre data-lang="text" data-kind="out" data-title="Saída"><code>2 200
+ALPN protocol: h2</code></pre>
+          <p>A seleção por ALPN torna o protocolo determinístico, até quando o prefácio do cliente está incorreto.</p>
+
+          <h3 id="h2c">h2c por prior knowledge</h3>
+          <p>Na porta HTTP, use <code>--http2-prior-knowledge</code>. A opção <code>--http2</code> em URL <code>http://</code> tenta o upgrade via cabeçalho, que não é o caminho documentado.</p>
+<pre data-lang="sh" data-title="Terminal"><code>curl -s --http2-prior-knowledge -o /dev/null \
+  -w '%{http_version} %{http_code}\n' http://127.0.0.1:8080/healthz</code></pre>
+<pre data-lang="text" data-kind="out" data-title="Saída"><code>2 200</code></pre>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="websocket">WebSocket</h2>
+          <p>O caminho exato <code>/ws</code> aceita o upgrade HTTP/1.1 na porta HTTP, com <code>GET</code> e cabeçalhos de upgrade, e devolve cada mensagem recebida. Um <code>GET /ws</code> sem upgrade recebe <code>404</code>. Não há compressão (<code>permessage-deflate</code>) e cada mensagem é limitada a 64 KiB.</p>
+          <p>Com o servidor rodando, abra <code>http://127.0.0.1:8080/</code> no navegador e cole no console das ferramentas de desenvolvedor. A página é servida pelo próprio Vash, então a conexão é feita na mesma origem:</p>
+<pre data-lang="js" data-title="Console do navegador"><code>const ws = new WebSocket(`ws://${location.host}/ws`);
+
+ws.addEventListener("open", () =&gt; {
+  ws.send("olá, vash");
+  ws.send(new Uint8Array([1, 2, 3]));
+});
+
+ws.addEventListener("message", async (event) =&gt; {
+  const data = event.data instanceof Blob
+    ? new Uint8Array(await event.data.arrayBuffer())
+    : event.data;
+  console.log("eco:", data);
+});
+
+ws.addEventListener("close", (event) =&gt; console.log("fechado:", event.code));
+ws.addEventListener("error", () =&gt; console.warn("falha na conexão WebSocket"));
+
+// quando terminar:
+// ws.close(1000, "fim");</code></pre>
+<pre data-lang="text" data-kind="out" data-title="Console"><code>eco: olá, vash
+eco: Uint8Array(3) [1, 2, 3]</code></pre>
+          <p>Uma conexão WebSocket inativa por 3 s é encerrada, e as escritas também têm prazo de 3 s. Os upgrades bem-sucedidos são contados em <code>vash_websocket_upgrades_total</code>.</p>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="rotas">Rotas e métodos</h2>
+          <p>Nas rotas da tabela, o roteamento considera apenas o caminho e a query string é ignorada. <code>GET</code> e <code>HEAD</code> valem para as rotas comuns, mas <code>/ws</code> exige <code>GET</code> com upgrade e o caminho exato, e sem upgrade responde <code>404</code>. <code>POST</code> só é aceito em <code>/</code>.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Caminho</th><th scope="col">Métodos</th><th scope="col">Resposta</th></tr></thead>
+              <tbody>
+                <tr><td><code>/</code>, <code>/inicio</code>, <code>/inicio/</code></td><td>GET, HEAD</td><td><code>200</code> · <code>text/html; charset=utf-8</code> — página inicial</td></tr>
+                <tr><td><code>/</code></td><td>POST</td><td><code>200</code> · <code>text/plain</code> — <code>vash</code></td></tr>
+                <tr><td><code>/app</code>, <code>/app/</code></td><td>GET, HEAD</td><td><code>200</code> · <code>text/html; charset=utf-8</code> — estúdio Órbita</td></tr>
+                <tr><td><code>/healthz</code></td><td>GET, HEAD</td><td><code>200</code> · <code>application/json</code> — <code>{"status":"ok"}</code></td></tr>
+                <tr><td><code>/metrics</code></td><td>GET, HEAD</td><td><code>200</code> · <code>text/plain; version=0.0.4</code> — métricas Prometheus</td></tr>
+                <tr><td><code>/ws</code></td><td>GET com upgrade</td><td>Upgrade WebSocket HTTP/1.1 com eco</td></tr>
+                <tr><td>Qualquer outro caminho</td><td>GET, HEAD</td><td><code>404</code> · <code>text/plain</code> — <code>not found</code></td></tr>
+                <tr><td>Qualquer caminho</td><td>Outros métodos, ou POST fora de <code>/</code></td><td><code>405</code> · <code>text/plain</code> — <code>method not allowed</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+<pre data-lang="sh" data-title="Terminal"><code>curl -s -X POST --data 'oi' http://127.0.0.1:8080/
+curl -s -X POST http://127.0.0.1:8080/healthz
+curl -s http://127.0.0.1:8080/nada
+curl -s 'http://127.0.0.1:8080/healthz?origem=teste'</code></pre>
+<pre data-lang="text" data-kind="out" data-title="Saída"><code>vash
+method not allowed
+not found
+{"status":"ok"}</code></pre>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="limites">Limites</h2>
+          <p>Os limites protegem o processo contra abuso e são verificados pela suíte de segurança. A admissão é compartilhada entre HTTP e HTTPS.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Recurso</th><th scope="col">Limite</th></tr></thead>
+              <tbody>
+                <tr><td>Conexões simultâneas (HTTP + HTTPS)</td><td>128</td></tr>
+                <tr><td>Streams concorrentes por conexão HTTP/2</td><td>32</td></tr>
+                <tr><td>Cabeçalhos da requisição</td><td>16 KiB</td></tr>
+                <tr><td>Campos de cabeçalho</td><td>64</td></tr>
+                <tr><td>URI</td><td>2048 bytes</td></tr>
+                <tr><td>Corpo da requisição</td><td>64 KiB, consumido em fragmentos de tamanho fixo</td></tr>
+                <tr><td>Mensagem WebSocket</td><td>64 KiB</td></tr>
+                <tr><td>Prazos de leitura (cabeçalho, corpo, handshake TLS, mensagem WebSocket) e de escrita</td><td>3 s</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3 id="limites-http2">Proteções específicas de HTTP/2</h3>
+          <ul>
+            <li>Orçamento de cabeçalho por stream, até 8 frames CONTINUATION por bloco e até 32 entradas por SETTINGS.</li>
+            <li>Até 32 ACKs pendentes.</li>
+            <li>Limitador de resets com burst de 32 e reposição de 8 por segundo; o excesso encerra a sessão com GOAWAY.</li>
+            <li>Prazos por stream e prazo de atividade da sessão.</li>
+            <li>Uma tabela de 64 intervalos registra lacunas entre IDs de streams abertos; um novo intervalo acima do teto encerra a sessão com GOAWAY, e o cliente pode reconectar.</li>
+          </ul>
+          <p>Em HTTP/1.1, um framing ambíguo recebe uma resposta e a conexão é encerrada. Conexões recusadas e requisições rejeitadas aparecem nas <a href="#metricas">métricas</a>.</p>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="metricas">Métricas e logs</h2>
+          <p><code>GET /metrics</code> devolve texto no formato de exposição Prometheus (<code>version=0.0.4</code>). Os valores abaixo são ilustrativos.</p>
+<pre data-lang="sh" data-title="Terminal"><code>curl -s http://127.0.0.1:8080/metrics</code></pre>
+<pre data-lang="prom" data-kind="out" data-title="Saída"><code># TYPE vash_connections gauge
+vash_connections 1
+# TYPE vash_connections_accepted_total counter
+vash_connections_accepted_total 3
+# TYPE vash_connections_refused_total counter
+vash_connections_refused_total 0
+# TYPE vash_requests_total counter
+vash_requests_total{protocol="h1"} 2
+vash_requests_total{protocol="h2"} 1
+# TYPE vash_requests_rejected_total counter
+vash_requests_rejected_total 0
+# TYPE vash_deadlines_total counter
+vash_deadlines_total 0
+# TYPE vash_websocket_upgrades_total counter
+vash_websocket_upgrades_total 0</code></pre>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Métrica</th><th scope="col">Tipo</th><th scope="col">Significado</th></tr></thead>
+              <tbody>
+                <tr><td><code>vash_connections</code></td><td>gauge</td><td>Conexões abertas no momento.</td></tr>
+                <tr><td><code>vash_connections_accepted_total</code></td><td>counter</td><td>Conexões admitidas.</td></tr>
+                <tr><td><code>vash_connections_refused_total</code></td><td>counter</td><td>Conexões recusadas pelo teto de admissão.</td></tr>
+                <tr><td><code>vash_requests_total{protocol}</code></td><td>counter</td><td>Requisições por protocolo, <code>h1</code> ou <code>h2</code>.</td></tr>
+                <tr><td><code>vash_requests_rejected_total</code></td><td>counter</td><td>Requisições rejeitadas por violarem limites ou regras.</td></tr>
+                <tr><td><code>vash_deadlines_total</code></td><td>counter</td><td>Prazos de leitura ou escrita expirados.</td></tr>
+                <tr><td><code>vash_websocket_upgrades_total</code></td><td>counter</td><td>Upgrades WebSocket realizados.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3 id="logs">Logs</h3>
+<p>Os eventos são linhas JSON no stdout, como <code>{"event":"listening","port":8080,"tls_port":0}</code> na inicialização e <code>{"event":"stopped","connections_accepted":12,"connections_refused":0,"requests_rejected":0}</code> no encerramento, com os totais de conexões aceitas, conexões recusadas e requisições rejeitadas. Em falha de inicialização o stdout recebe <code>{"event":"fatal"}</code> e o stderr recebe a mensagem de erro, com código de saída <code>1</code>. Mantenha os dois fluxos em arquivos separados.</p>
+<pre data-lang="sh" data-title="Terminal"><code>build/release/vash --port 8080 &gt;vash.out.log 2&gt;vash.err.log</code></pre>
+          <p>O placar guarda os logs e artefatos de cada execução em <code>build/score/runs/</code>, com uma cópia do <code>score.json</code> ao lado. Veja <a href="#placar">Placar com make score</a>.</p>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="docker">Docker</h2>
+          <p>A imagem de execução usa Ubuntu 24.04 e roda o binário como o usuário não privilegiado de UID <code>65532</code>. O placar constrói a imagem com Buildx; para construí-la manualmente a partir da raiz do repositório:</p>
+<pre data-lang="sh" data-title="Terminal"><code>docker buildx build --load -t vash:local .
+docker run --rm -p 127.0.0.1:8080:8080 vash:local</code></pre>
+          <div class="callout note">
+            <svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>
+            <p>O Dockerfile define o <code>ENTRYPOINT</code> como <code>vash --bind 0.0.0.0</code> e o <code>CMD</code> como <code>--port 8080</code>. Por isso o comando acima já escuta fora do loopback do contêiner, o que é necessário para receber a porta publicada, e usa a porta HTTP 8080. Argumentos passados depois de <code>vash:local</code> substituem o <code>CMD</code>. Publicar com <code>127.0.0.1:</code> mantém o acesso restrito ao host.</p>
+          </div>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="placar">Placar com make score</h2>
+          <p>A verificação completa roda com um único comando. Ela gera <code>score.json</code> mesmo quando algum gate falha e retorna código diferente de zero nesse caso. O script do placar sai com <code>1</code> e o Make, que o invoca, pode sair com <code>2</code>. Teste apenas se o código é diferente de zero. Os gates independentes continuam depois de uma falha, e um gate sem evidência permanece vermelho.</p>
+<pre data-lang="sh" data-title="Terminal"><code>make score
+echo "código de saída: $?"
+python3 -m json.tool score.json
+ls build/score/runs/</code></pre>
+          <p>O gate de build verifica o vínculo com <code>ldd</code> e gera um executável versionado em <code>build/release/</code> com um arquivo SHA-256. Para conferir uma cópia distribuída:</p>
+<pre data-lang="sh" data-title="Terminal"><code>cd build/release
+sha256sum -c *.sha256</code></pre>
+
+          <h3 id="placar-variaveis">Variáveis opcionais</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Variável</th><th scope="col">Uso</th></tr></thead>
+              <tbody>
+                <tr><td><code>VASH_BUILD_DIR</code></td><td>Pasta de build.</td></tr>
+                <tr><td><code>VASH_JOBS</code></td><td>Paralelismo da compilação.</td></tr>
+                <tr><td><code>VASH_CLANGXX</code>, <code>VASH_GXX</code></td><td>Compiladores Clang e GCC.</td></tr>
+                <tr><td><code>VASH_H2SPEC</code></td><td>Caminho do h2spec.</td></tr>
+                <tr><td><code>VASH_TOOLCHAIN</code></td><td>Arquivo de toolchain do vcpkg.</td></tr>
+                <tr><td><code>VASH_FUZZ_MINUTES</code></td><td>Minutos de fuzzing por alvo (padrão: 1).</td></tr>
+                <tr><td><code>VASH_BENCH_PROFILE</code></td><td>Perfil de benchmark usado pela <a href="#catraca">catraca</a>.</td></tr>
+              </tbody>
+            </table>
+          </div>
+<pre data-lang="sh" data-title="Terminal"><code>VASH_JOBS=4 VASH_FUZZ_MINUTES=2 make score</code></pre>
+
+          <h3 id="placar-wsl">A partir do Windows com WSL</h3>
+          <p>No Windows, escolha a distribuição no lugar da padrão, ou registre a escolha em <code>build/local.mk</code>, que fica fora do Git:</p>
+<pre data-lang="sh" data-title="Terminal"><code>make score WSL="wsl -d Ubuntu-24.04"</code></pre>
+<pre data-lang="sh" data-title="build/local.mk"><code>WSL = wsl -d Ubuntu-24.04</code></pre>
+
+          <h3 id="placar-extensao">Estender a suíte</h3>
+          <p>Acrescente casos HTTP/1.1 em <code>tests/regressions/http1*.json</code> com os campos <code>id</code>, <code>request</code> e <code>status</code>. O CMake descobre testes C++ em <code>attacks/*.cpp</code>. O gate de segurança executa a suíte <code>H2Limits</code> com sessões nghttp2 em memória e registra o pico de RSS do processo GoogleTest, que deve ficar abaixo de 96 MiB.</p>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="catraca">Catraca de desempenho</h2>
+          <p>A catraca compara as medianas de três execuções de <code>wrk</code> e <code>h2load</code> por perfil e hardware. RPS deve subir; latência e RSS devem descer. A tolerância de 5% é aplicada separadamente a cada métrica. Os números dependem da máquina: não há meta de desempenho fixa.</p>
+          <ol class="steps">
+            <li>Selecione um perfil estável com <code>VASH_BENCH_PROFILE</code> e rode o placar. Os relatórios registram as medições mesmo sem baseline para o perfil.</li>
+            <li>Com os demais gates verdes, revise a coleta.</li>
+            <li>Aceite explicitamente a coleta. O comando mantém os melhores valores.</li>
+            <li>Registre o baseline atualizado em um commit próprio, separado de outras mudanças.</li>
+          </ol>
+<pre data-lang="sh" data-title="Terminal"><code>VASH_BENCH_PROFILE="nome-do-perfil" make score   # substitua pelo seu perfil
+python3 -m bench.ratchet --accept-score score.json</code></pre>
+          <p>O harness fixa o servidor e o cliente em dois núcleos lógicos distintos e registra os CPUs usados no placar. Com um único núcleo, os processos herdam a afinidade do executor. O perfil de CI também precisa de uma coleta aprovada no hardware em que a comparação ocorrerá.</p>
+        </section>
+
+        <section class="doc-section">
+          <h2 id="problemas">Solução de problemas</h2>
+
+          <h3 id="problema-porta">A porta já está em uso</h3>
+          <p>Escolha outra porta com <code>--port</code>, ou descubra o processo que a ocupa:</p>
+<pre data-lang="sh" data-title="Terminal"><code>ss -ltnp | grep ':8080'</code></pre>
+
+          <h3 id="problema-tls">O servidor não inicia com <code>--tls-port</code></h3>
+          <p>A porta TLS exige <code>--cert</code> e <code>--key</code> em PEM, e a chave precisa corresponder ao certificado. Confira os dois arquivos:</p>
+<pre data-lang="sh" data-title="Terminal"><code>openssl x509 -in cert.pem -noout -subject -enddate
+openssl pkey -in key.pem -noout &amp;&amp; echo "chave legível"</code></pre>
+
+          <h3 id="problema-h2c">curl responde em HTTP/1.1 na porta HTTP</h3>
+          <p>Use <code>--http2-prior-knowledge</code>. Confirme também que o curl tem suporte a HTTP/2:</p>
+<pre data-lang="sh" data-title="Terminal"><code>curl -V | grep -o HTTP2</code></pre>
+
+          <h3 id="problema-405">Recebo <code>405 method not allowed</code></h3>
+          <p>Somente <code>GET</code> e <code>HEAD</code> são aceitos nas rotas, e <code>POST</code> apenas em <code>/</code>. Veja <a href="#rotas">Rotas e métodos</a>.</p>
+
+          <h3 id="problema-docker">Docker pede sudo ou o Buildx não existe</h3>
+          <p>Docker e Buildx precisam estar instalados e acessíveis ao usuário antes de <code>make score</code>. Verifique com:</p>
+<pre data-lang="sh" data-title="Terminal"><code>docker version --format '{{.Server.Version}}'
+docker buildx version</code></pre>
+
+          <h3 id="problema-container">O contêiner não responde na porta publicada</h3>
+          <p>A imagem já inclui <code>--bind 0.0.0.0</code> no <code>ENTRYPOINT</code> e <code>--port 8080</code> no <code>CMD</code>. Publique a mesma porta com <code>-p 127.0.0.1:8080:8080</code> e, se trocar a porta no <code>CMD</code>, ajuste também o lado do contêiner em <code>-p</code>.</p>
+
+          <h3 id="problema-gate">Um gate ficou vermelho</h3>
+          <p>Abra a execução mais recente em <code>build/score/runs/</code>; cada execução guarda logs, artefatos e uma cópia do placar. Um gate sem evidência é considerado reprovado. Ferramentas ausentes ou em versão diferente (por exemplo, h2spec diferente de 2.6.0) são causas comuns.</p>
+
+          <h3 id="problema-glibc">O binário não executa em outra máquina</h3>
+          <p>O executável depende da glibc do Linux. Inspecione as dependências dinâmicas e confira a integridade da cópia:</p>
+<pre data-lang="sh" data-title="Terminal"><code>ldd build/release/vash
+(cd build/release &amp;&amp; sha256sum -c *.sha256)</code></pre>
+        </section>
+
+        <footer class="doc-footer">
+          <p>Vash 1.0.0-lab · documentação estática baseada no README e nos registros de decisão do repositório.</p>
+          <a href="https://github.com/ktfth/vash" rel="noopener">Ver no GitHub</a>
+        </footer>
+      </article>
+    </main>
+
+    <aside class="toc" aria-label="Nesta página">
+      <p class="toc-title">Nesta página</p>
+      <ul>
+        <li><a href="#visao-geral">Visão geral</a></li>
+        <li><a href="#inicio-rapido">Início rápido</a></li>
+        <li><a href="#requisitos">Requisitos</a></li>
+        <li><a href="#codigo-fonte">Código-fonte</a></li>
+        <li><a href="#preparar-ambiente">Preparar o ambiente</a></li>
+        <li><a href="#compilar">Compilar com CMake</a></li>
+        <li><a href="#executar">Executar</a></li>
+        <li><a href="#opcoes-cli">Opções de CLI</a></li>
+        <li><a href="#tls-http2">TLS e HTTP/2</a></li>
+        <li><a href="#websocket">WebSocket</a></li>
+        <li><a href="#rotas">Rotas e métodos</a></li>
+        <li><a href="#limites">Limites</a></li>
+        <li><a href="#metricas">Métricas e logs</a></li>
+        <li><a href="#docker">Docker</a></li>
+        <li><a href="#placar">Placar</a></li>
+        <li><a href="#catraca">Catraca</a></li>
+        <li><a href="#problemas">Solução de problemas</a></li>
+      </ul>
+    </aside>
+  </div>
+
+  <div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <script src="app.js" defer></script>
+</body>
+</html>

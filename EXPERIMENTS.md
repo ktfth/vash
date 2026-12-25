@@ -57,5 +57,19 @@ pipeline verifica o tamanho informado por HEAD contra o HTML de GET.
 O Chrome abriu a página pelo HTTPS da tailnet e navegou até o Órbita.
 Os benchmarks continuam usando a raiz, agora com a resposta HTML.
 
+## Documentação em página estática
+
+A hipótese era permitir a consulta do manual sem abrir uma porta do
+servidor do laboratório. Antes, o domínio respondia 404. No protótipo
+local, `node tests/e2e/docs.cjs http://127.0.0.1:18772/` verificou 36
+destinos internos e cinco larguras de tela no Chrome. O teste detectou
+um erro de sintaxe no realce de código que impedia abrir o menu.
+Após a correção, menu, busca e cópia passaram. Mantida a publicação
+independente do binário.
+
+Nas duas execuções de `make score` em WSL, o p95 HTTP/1.1 foi de 1029 e
+1158 µs e o p99 de 6421 e 3358 µs. Ambos ultrapassaram a tolerância
+em relação a 734 e 1067 µs. O baseline permanece inalterado.
+
 Para cada experimento, registre hipótese, comando, perfil, valores
 antes e depois e decisão de manter ou reverter.
