@@ -153,3 +153,44 @@ Host, enquadramento e Expect. O buffer de trabalho de 4.096 bytes reserva
 O recurso de memória do C++ aloca espaço adicional para cabeçalhos maiores
 e libera tudo ao fim da requisição. Os limites de protocolo permanecem
 os mesmos. O parser é destruído antes do recurso que sustenta seus campos.
+
+## ADR 014 — Laboratórios no processo do Vash
+
+Pulse e Arena usam os mesmos listeners, TLS e WebSocket do binário C++.
+Isso permite medir o Vash sem misturar o custo de outro serviço. Os clientes
+enviam pacotes sintéticos ou comandos de direção. O servidor mantém
+uma sala por processo, num único executor, com até 100 vagas liberadas por
+RAII. Replicar o processo cria salas distintas. Uma versão com múltiplas
+threads precisará serializar o acesso à sala.
+
+Cada comando válido recebe uma resposta. O cliente espera a resposta antes
+do próximo envio. Um limite de 60 mensagens por segundo com rajada de 12
+por conexão complementa os prazos de leitura e escrita. Pulse aceita de
+8 a 4.096 bytes. Arena aceita seis bytes com sequência crescente e dois
+eixos. O servidor determina o deslocamento, a posição e a pontuação. O
+snapshot usa ordem de rede e contém sequência, vaga, ocupação e pontos
+(8 bytes), seis bytes por nave (8 bits de vaga, 12 por coordenada e 16
+de pontos) e quatro bytes da esfera.
+
+O navegador usa a própria origem, exceto no domínio público da demonstração,
+onde abre WSS diretamente no Fly. A verificação de Origin protege a integração
+com navegadores. Clientes nativos podem omitir o campo. Não há autenticação.
+
+O placar usa a biblioteca padrão Python e GoogleTest. O teste visual
+complementar usa Node.js, playwright-core e Chrome locais. Essas ferramentas
+não entram no binário nem na imagem. O CMake carrega a configuração fornecida
+pelo Boost para evitar a advertência CMP0167 nas versões recentes.
+
+## ADR 015 — Tempos de escrita locais e voláteis
+
+O processo mantém dois buffers circulares de 256 durações em microssegundos
+e totais de bytes, operações e escritas de pelo menos 1 ms. O relógio é
+monotônico. A medição começa imediatamente antes de cada escrita HTTP e
+termina quando a corrotina retoma após sucesso. O mesmo executor atualiza
+e lê os buffers. Apenas a consulta ordena cópias e calcula os percentis
+pelo posto superior. Não existe armazenamento por cliente ou por rota.
+
+O endpoint local existente expõe os dados sem coletor, arquivo ou volume.
+Consultas HTTP/1.1 ao endpoint não geram amostras de escrita. Em HTTP/2 a
+unidade é o lote, que pode misturar streams e frames de controle. Os
+contadores de requisições e conexões continuam incluindo a coleta.

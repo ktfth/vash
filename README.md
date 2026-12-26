@@ -10,6 +10,12 @@ Abra `/` para acessar a página inicial do Vash. O botão leva a
 controles de geometria, paletas e exportação em PNG. A página é
 incorporada ao binário durante a compilação.
 
+O mesmo binário serve dois [laboratórios WebSocket](LAB_REPORT.md).
+Em `/pulse`, escolha o tamanho do pacote para acompanhar latência, jitter e
+perdas. Em `/arena`, abra duas janelas visíveis e mova as naves com as setas,
+WASD ou toque. Cada conexão ocupa uma vaga temporária. Fechar ou ocultar
+a página encerra a sessão. O servidor não grava partidas nem amostras.
+
 ## Verificação
 
 No Ubuntu 24.04 x86-64 ou WSL, com Docker e Buildx acessíveis ao usuário,
@@ -70,6 +76,33 @@ rede do processo. Um cliente remoto recebe 404 por padrão. Em rede
 protegida, `VASH_PUBLIC_METRICS=1` libera a coleta em todos os listeners
 sem autenticação. Se o proxy encaminha por loopback, bloqueie a rota
 no proxy. Veja a [revisão de AppSec](APPSEC.md).
+
+### Tempos de escrita em memória
+
+Com o Vash rodando, consulte os tempos de escrita no próprio servidor.
+
+```sh
+curl --http1.1 -fsS http://127.0.0.1:8080/metrics | grep '^vash_write'
+```
+
+Cada processo mantém em RAM os últimos 256 tempos de escrita por
+protocolo. As janelas ocupam 2 KiB no total. Os valores ficam zerados
+até a primeira escrita e reiniciam com o processo. Sem tráfego, os
+percentis permanecem iguais. Confira se o total avançou entre consultas.
+
+| Série por protocolo | Interpretação |
+| --- | --- |
+| `vash_writes_total` | Escritas concluídas com sucesso desde a inicialização |
+| `vash_write_bytes_total` | Bytes entregues pela operação de escrita, antes da criptografia |
+| `vash_writes_ge_1ms_total` | Escritas que levaram pelo menos 1 ms |
+| `vash_write_p50_microseconds`, `vash_write_p95_microseconds`, `vash_write_p99_microseconds` | Percentis em microssegundos na janela recente |
+
+Em HTTP/1.1 cada amostra corresponde à escrita de uma resposta, exceto
+a própria consulta de métricas. Em HTTP/2 uma amostra representa um lote
+de saída, que pode incluir controle ou mais de um stream. Consulte via
+HTTP/1.1 para preservar as duas janelas. Os tempos cobrem a chamada
+assíncrona até a retomada da corrotina. A latência do cliente inclui
+outras etapas. O formato de texto funciona sem coletor, banco ou volume.
 
 ## Catraca
 

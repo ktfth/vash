@@ -355,7 +355,7 @@ not found
         <section class="doc-section">
           <h2 id="metricas">Métricas e logs</h2>
           <p>Execute o comando na mesma máquina ou no mesmo contêiner do Vash. Se o proxy local usa loopback, bloqueie a rota no proxy. A opção <code>VASH_PUBLIC_METRICS=1</code> libera a coleta sem autenticação em todas as interfaces de escuta. Use apenas em rede controlada.</p>
-          <p><code>GET /metrics</code> devolve texto no formato de exposição Prometheus (<code>version=0.0.4</code>). Os valores abaixo são ilustrativos.</p>
+          <p><code>GET /metrics</code> devolve texto no formato de exposição Prometheus (<code>version=0.0.4</code>). Basta usar curl. Cada processo guarda em RAM as últimas 256 durações de escrita por protocolo e zera os dados ao reiniciar. A saída abaixo é parcial e ilustrativa.</p>
 <pre data-lang="sh" data-title="Terminal"><code>curl -s http://127.0.0.1:8080/metrics</code></pre>
 <pre data-lang="prom" data-kind="out" data-title="Saída"><code># TYPE vash_connections gauge
 vash_connections 1
@@ -383,6 +383,10 @@ vash_websocket_upgrades_total 0</code></pre>
                 <tr><td><code>vash_requests_rejected_total</code></td><td>counter</td><td>Requisições rejeitadas por violarem limites ou regras.</td></tr>
                 <tr><td><code>vash_deadlines_total</code></td><td>counter</td><td>Prazos de leitura ou escrita expirados.</td></tr>
                 <tr><td><code>vash_websocket_upgrades_total</code></td><td>counter</td><td>Upgrades WebSocket realizados.</td></tr>
+                <tr><td><code>vash_writes_total</code></td><td>counter</td><td>Escritas concluídas por protocolo.</td></tr>
+                <tr><td><code>vash_write_bytes_total</code></td><td>counter</td><td>Bytes entregues à camada de transporte.</td></tr>
+                <tr><td><code>vash_writes_ge_1ms_total</code></td><td>counter</td><td>Escritas com duração de pelo menos 1 ms.</td></tr>
+                <tr><td><code>vash_write_p50_microseconds</code>, <code>vash_write_p95_microseconds</code>, <code>vash_write_p99_microseconds</code></td><td>gauge</td><td>Percentis recentes da escrita assíncrona em µs. Em HTTP/1.1 a unidade é a resposta, em HTTP/2 é o lote de saída. Consulte por HTTP/1.1 para excluir a coleta das amostras.</td></tr>
               </tbody>
             </table>
           </div>

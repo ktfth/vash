@@ -103,7 +103,7 @@ TEST(Router, HealthAndMethodSemantics) {
 
 TEST(Router, ReusesImmutablePagesButSnapshotsMetrics) {
     vash::Metrics metrics;
-    for (auto path : {"/", "/app"}) {
+    for (auto path : {"/", "/app", "/pulse", "/arena"}) {
         const auto first = vash::route("GET", path, metrics);
         const auto second = vash::route("HEAD", path, metrics);
         EXPECT_EQ(first.body.data(), second.body.data());
@@ -119,6 +119,28 @@ TEST(Router, ReusesImmutablePagesButSnapshotsMetrics) {
     const auto after = vash::route("GET", "/metrics", metrics, vash::MetricsAccess::allow);
     EXPECT_NE(before.body, after.body);
     EXPECT_EQ(vash::cached_h1(before), nullptr);
+}
+
+TEST(Metrics, WriteTimingStartsEmpty) {
+    const vash::Metrics metrics;
+    const auto snapshot = metrics.render();
+    EXPECT_NE(snapshot.find("vash_write_p99_microseconds{protocol=\"h2\"} 0\n"), std::string::npos);
+    EXPECT_NE(snapshot.find("vash_writes_total{protocol=\"h1\"} 0\n"), std::string::npos);
+}
+
+TEST(Metrics, RecentWritesWrapWithoutResettingTotals) {
+    using namespace std::chrono_literals;
+    vash::WriteStats writes;
+    writes.record(1ms, 12);
+    EXPECT_EQ(writes.slow, 1U);
+    EXPECT_EQ(writes.percentiles()[0], 1000U);
+    for (int us = 256; us > 0; --us) {
+        writes.record(std::chrono::microseconds(us), 2);
+    }
+    EXPECT_EQ(writes.percentiles(), (std::array<std::uint32_t, 3>{128, 244, 254}));
+    EXPECT_EQ(writes.count, 257U);
+    EXPECT_EQ(writes.slow, 1U);
+    EXPECT_EQ(writes.bytes, 524U);
 }
 
 TEST(Router, ServesEmbeddedStudio) {

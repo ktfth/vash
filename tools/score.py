@@ -12,7 +12,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from attacks import resource
-from bench import measure, ratchet
+from bench import labs, measure, ratchet
 from tests.e2e.http import end_to_end, strict_http1
 from tools import deploy
 from tools.harness import ROOT, Server, curl, make_certificate, require, run
@@ -188,7 +188,8 @@ def execute(score):
         for name, path in release.items():
             with Server(path / "vash", score.logs / name / "e2e", tls_keys()) as server:
                 e2e[name] = end_to_end(server)
-        return {"unit_cases": cases, "ratchet_unit": True, "e2e": e2e}
+        return {"unit_cases": cases, "ratchet_unit": True, "e2e": e2e,
+                "labs": labs.verify(binary(), score.logs, release)}
 
     def conform():
         with Server(binary(), score.logs / "conformance", tls_keys()) as server:
@@ -273,10 +274,17 @@ def execute(score):
 
     def observable():
         with Server(binary(), score.logs / "observability", tls_keys()) as server:
+            initial = metrics(server, "initial")
+            require(all(initial[f'vash_writes_total{{protocol="{p}"}}'] == 0 for p in ("h1", "h2")),
+                    "contadores de escrita não começaram zerados")
             body, _, status = curl(server, "/healthz", "health")
             require(status == 200 and json.loads(body) == {"status": "ok"}, "schema /healthz")
             curl(server, "/", "h2", protocol="--http2", tls=True)
             samples = metrics(server)
+            require(all(samples[f'{name}{{protocol="{p}"}}'] > 0 for p in ("h1", "h2")
+                        for name in ("vash_writes_total", "vash_write_bytes_total")),
+                    "escritas não contabilizadas")
+            require(samples['vash_writes_total{protocol="h1"}'] == 1, "consulta alterou janela de H1")
             require(all(samples[f'vash_requests_total{{protocol="{protocol}"}}'] > 0
                         for protocol in ("h1", "h2")), "telemetria dos protocolos")
         return {"health_status": 200, "metric_samples": len(samples), "json_log_entries": validate_logs(server)}

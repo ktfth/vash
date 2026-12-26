@@ -147,3 +147,59 @@ anteriores de 1.067 µs e 10.116 KiB.
 
 Para cada experimento, registre hipótese, comando, perfil, valores
 antes e depois e decisão de manter ou reverter.
+
+## Laboratórios WebSocket
+
+- A hipótese do Pulse era que pausar a coleta também interromperia o tráfego.
+  O monitor do Chrome contou 3 envios em 800 ms após a pausa. Ao fechar a
+  sessão e suspender a reconexão automática até a retomada, o total caiu
+  para 0. Mantida a mudança com regressão em `tests/e2e/labs.cjs`.
+- O teste `Labs.SharedScoreMatchesPersonalScoreBeyond255` simulou capturas com
+  relógio controlado. Antes, o observador via 0 para um piloto com 256 pontos.
+  Depois, ambos viram 256. Compactar as coordenadas em 24 bits preservou os
+  612 bytes do snapshot com 100 jogadores. Mantida a alteração.
+- Para testar a hipótese de que uma resposta por comando atende à cadência
+  de 30 Hz em loopback, usamos `python3 -m bench.labs CAMINHO_DO_BINARIO`.
+  O Arena alcançou 29,98 Hz em 600 rodadas e o Pulse 4 Hz em 120 rodadas.
+  Primeira medição dessas rotas, sem referência anterior. Resultados e
+  limites em [LAB_REPORT.md](LAB_REPORT.md).
+- A repetição com o roteador atualizado manteve 4 Hz no Pulse e atingiu
+  29,99 Hz no Arena. Os p99 foram 2,980 e 1,685 ms. O teste de mensagens
+  começa depois do upgrade. Ele não isola o efeito do cache das páginas.
+- A primeira página com navegação cresceu de 1.585 para 1.872 bytes.
+  Compactamos o HTML e o desenho, preservando os três links e a animação.
+  O corpo passou a 1.394 bytes. O Chrome conferiu os links e a largura.
+  Mantida a redução de transferência. Em duas rodadas com a página menor,
+  o p99 de H1 foi 1.191 e 1.422 µs contra 1.714 µs na primeira versão.
+  As duas rodadas ainda excederam o limite de 1.120,35 µs.
+- O roteador passou a reutilizar as respostas HTTP/1.1 de Pulse e Arena
+  e a reconhecer GET / antes das demais rotas. O teste de reúso falhou
+  antes e passou depois. Mantido no candidato local para avaliação.
+  O p99 de H1 foi de 1.422 para 1.471 µs e o de H2 de 7.210 para
+  8.222 µs no placar. Não houve ganho demonstrável de latência.
+  O controle alternado em [LAB_REPORT.md](LAB_REPORT.md) também encontrou
+  variação no commit anterior. A versão continua bloqueada.
+
+## Tempos de escrita sem persistência
+
+Hipótese. O endpoint local pode apresentar a distribuição de tempo de
+escrita sem guardar dados dos clientes nem executar um serviço adicional.
+Antes, a consulta só informava contagens gerais. O teste
+`Metrics.WriteTimingStartsEmpty` falhou pela ausência das séries.
+
+Depois, consultamos o endpoint antes e depois de 1.000 respostas HTTP/1.1
+em dez conexões e de uma requisição HTTP/2 com TLS. GCC e Clang registraram
+1.000 escritas de HTTP/1.1, 1.613.000 bytes e três lotes de HTTP/2.
+Duas coletas consecutivas via HTTP/1.1 preservaram todas as séries de
+escrita. Uma nova instância começou com os valores zerados. A verificação
+de esquema e atividade entrou no gate de observabilidade do `make score`.
+
+Decisão. Manter a janela fixa de 256 amostras por protocolo e o cálculo
+sob demanda. O ensaio funcional ocorreu durante outras compilações e não
+estima o custo de CPU da instrumentação.
+
+A execução `20261226-133644-648b3335` passou nos nove gates, com 20
+séries de métricas e 2.018 testes por compilador. H1 mediu 66.402 req/s
+e p50/p95/p99 de 334/632/1.110 µs. H2 mediu 138.990 req/s e
+949/3.533/6.604 µs. Os quatro recordes de latência seguem para a catraca.
+Uma rodada verde não permite atribuir a melhora à instrumentação.

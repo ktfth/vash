@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#07090d">
+<title>Vash Pulse — latência em tempo real</title>
+<style>
+:root{--bg:#07090d;--panel:#0d1118;--line:#1b2330;--line2:#263145;--tx:#e6ecf5;--mut:#7d8aa0;--acc:#5eead4;--acc2:#fbbf24;--bad:#fb7185;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;margin:0}
+html,body{min-height:100%;background:var(--bg);color:var(--tx);font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(900px 500px at 80% -10%,#0e2a2c55,transparent),radial-gradient(700px 400px at -10% 110%,#2a1f0a40,transparent),var(--bg);padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;color:var(--tx);text-decoration:none;font-weight:650;letter-spacing:-.01em}
+.brand i{width:22px;height:22px;border-radius:7px;background:conic-gradient(from 210deg,var(--acc),var(--acc2),var(--acc));box-shadow:0 0 18px #5eead455;position:relative}
+.brand i:after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--bg)}
+.brand span{color:var(--mut);font-weight:500}
+nav{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:999px;background:#0b0f15}
+nav a{color:var(--mut);text-decoration:none;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:550;transition:.15s}
+nav a:hover{color:var(--tx)}
+nav a[aria-current=page]{background:#16202c;color:var(--acc)}
+a:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.025em;line-height:1.15;font-weight:700}
+.lead{color:var(--mut);max-width:60ch;margin-top:6px;text-wrap:pretty}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#status{display:inline-flex;align-items:center;gap:8px;font:600 12px var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:7px 12px;border:1px solid var(--line2);border-radius:999px;color:var(--mut);background:#0b0f15}
+#status:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mut)}
+#status[data-s=ok]{color:var(--acc)}#status[data-s=ok]:before{background:var(--acc);box-shadow:0 0 10px var(--acc)}
+#status[data-s=wait]{color:var(--acc2)}#status[data-s=wait]:before{background:var(--acc2)}
+#status[data-s=bad]{color:var(--bad)}#status[data-s=bad]:before{background:var(--bad)}
+.sp{flex:1}
+button,select{font:600 13px var(--sans);color:var(--tx);background:#111823;border:1px solid var(--line2);border-radius:10px;padding:9px 14px;cursor:pointer;min-height:40px;transition:.15s}
+button:hover,select:hover{border-color:#3a4a66;background:#151e2b}
+#play{background:linear-gradient(#143a38,#0f2c2b);border-color:#1f5a55;color:var(--acc);min-width:104px}
+label.f{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:12px}
+.scope{position:relative;border:1px solid var(--line2);border-radius:16px;background:linear-gradient(#0a0e14,#080b10);box-shadow:inset 0 0 60px #00000080,0 20px 60px -30px #000;overflow:hidden}
+.scope canvas{display:block;width:100%;height:clamp(240px,42vh,400px)}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--mut);font-size:14px;pointer-events:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.m{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:12px 14px}
+.m b{display:block;font:500 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.m output{display:block;margin-top:4px;font:600 24px/1.2 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.m output small{font-size:12px;color:var(--mut);margin-left:3px;font-weight:500}
+.m.a output{color:var(--acc)}.m.w output{color:var(--acc2)}
+footer{color:var(--mut);font-size:12px;text-wrap:pretty}
+@media(max-width:560px){.sp{display:none}.bar>*{flex:1 1 auto}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<a class="brand" href="/"><i></i>Vash <span>Pulse</span></a>
+<nav aria-label="Principal"><a href="/">Início</a><a href="/pulse" aria-current="page">Pulse</a><a href="/arena">Arena</a></nav>
+</header>
+<div>
+<h1>Latência, medida de verdade.</h1>
+<p class="lead">Um pacote binário a cada 250 ms viaja até o servidor e volta. Cada eco é verificado byte a byte e cronometrado no seu navegador.</p>
+</div>
+<div class="bar">
+<span id="status" role="status" aria-live="polite" data-s="wait">Conectando</span>
+<span class="sp"></span>
+<label class="f">Pacote
+<select id="size" aria-label="Tamanho do pacote">
+<option value="8">8 B</option><option value="64" selected>64 B</option><option value="256">256 B</option><option value="1024">1 KiB</option><option value="4096">4 KiB</option>
+</select></label>
+<button id="play" type="button">Pausar</button>
+<button id="reset" type="button">Reiniciar</button>
+</div>
+<div class="scope">
+<canvas id="cv" role="img" aria-label="Gráfico de latência ao longo do tempo"></canvas>
+<div id="empty">Sem medições ainda.<br>Os primeiros ecos aparecem em instantes.</div>
+</div>
+<div class="grid">
+<div class="m a"><b>RTT atual</b><output id="cur">—</output></div>
+<div class="m"><b>p50</b><output id="p50">—</output></div>
+<div class="m"><b>p95</b><output id="p95">—</output></div>
+<div class="m"><b>p99</b><output id="p99">—</output></div>
+<div class="m"><b>Jitter</b><output id="jit">—</output></div>
+<div class="m w"><b>Perdas</b><output id="lost">0</output></div>
+<div class="m w"><b>Reconexões</b><output id="reco">0</output></div>
+<div class="m"><b>Ecos recebidos</b><output id="received">0</output></div>
+</div>
+<footer>Percentis e jitter calculados sobre as últimas 120 medições. Perda = sem eco em 2 s ou eco divergente. Dados sintéticos; nada é armazenado.</footer>
+</div>
+<script>
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i)};
+var HOST="vash-for-real.aldeia-viva.com.br";
+function url(){
+  if(location.hostname===HOST)return "wss://vash-ktfth.fly.dev/ws/pulse";
+  return (location.protocol==="https:"?"wss:":"ws:")+"//"+location.host+"/ws/pulse";
+}
+var ws=null,rt=null,tick=null,retry=0,opened=0,pending=null,seq=0,paused=false,leaving=false;
+var rtts=[],pts=[],lost=0,reco=0,recv=0;
+var stEl=$("status");
+function status(t,s){stEl.textContent=t;stEl.dataset.s=s}
+function clearTimers(){if(tick){clearInterval(tick);tick=null}if(rt){clearTimeout(rt);rt=null}}
+function connect(){
+  if(paused||ws||rt||leaving||document.hidden)return;
+  status(retry?"Reconectando":"Conectando","wait");
+  var s;
+  try{s=new WebSocket(url())}catch(e){return schedule()}
+  s.binaryType="arraybuffer";ws=s;
+  s.onopen=function(){
+    if(s!==ws)return;
+    if(opened++)reco++;
+    retry=0;pending=null;
+    status(paused?"Pausado":"Online","ok");
+    if(tick)clearInterval(tick);
+    tick=setInterval(send,250);send();render();
+  };
+  s.onmessage=function(e){if(s===ws)onEcho(e.data)};
+  s.onerror=function(){};
+  s.onclose=function(){
+    if(s!==ws)return;
+    ws=null;if(tick){clearInterval(tick);tick=null}
+    if(pending){pending=null;addLoss()}
+    if(!leaving&&!document.hidden)schedule();
+  };
+}
+function schedule(){
+  if(rt||leaving||document.hidden)return;
+  var d=Math.min(10000,250*Math.pow(2,retry++));
+  status("Reconectando","bad");render();
+  rt=setTimeout(function(){rt=null;connect()},d);
+}
+function stop(){
+  clearTimers();pending=null;
+  var s=ws;ws=null;
+  if(s){s.onclose=s.onmessage=s.onopen=null;try{s.close()}catch(e){}}
+}
+function pat(i,sq){return (i*31+sq*7+13)&255}
+function send(){
+  if(!ws||ws.readyState!==1)return;
+  var now=performance.now();
+  if(pending){
+    if(now-pending.t<2000)return;
+    addLoss();stop();schedule();return;
+  }
+  if(ws.bufferedAmount>0)return;
+  var n=parseInt($("size").value,10)||64,b=new Uint8Array(n),dv=new DataView(b.buffer);
+  seq=(seq+1)>>>0;dv.setUint32(0,seq,false);
+  for(var i=4;i<n;i++)b[i]=pat(i,seq&255);
+  pending={seq:seq,n:n,t:performance.now()};
+  try{ws.send(b.buffer)}catch(e){pending=null}
+}
+function addLoss(){
+  if(paused)return;
+  lost++;pts.push({t:performance.now(),v:null});trim();
+}
+function trim(){while(pts.length>600)pts.shift()}
+function onEcho(d){
+  var now=performance.now();
+  if(!(d instanceof ArrayBuffer)||!pending)return;
+  var p=pending;pending=null;
+  var b=new Uint8Array(d),ok=b.length===p.n&&new DataView(d).getUint32(0,false)===p.seq;
+  for(var i=4;ok&&i<b.length;i++)if(b[i]!==pat(i,p.seq&255))ok=false;
+  if(paused)return;
+  if(!ok){addLoss();return}
+  recv++;
+  var v=now-p.t;
+  rtts.push(v);if(rtts.length>120)rtts.shift();
+  pts.push({t:now,v:v});trim();
+}
+function pct(a,q){if(!a.length)return null;var i=Math.min(a.length-1,Math.max(0,Math.ceil(q*a.length)-1));return a[i]}
+function f(v){return v==null?"—":v<10?v.toFixed(2):v<100?v.toFixed(1):Math.round(v)+""}
+function unit(v){return v==null?"":"<small>ms</small>"}
+function set(id,v){$(id).innerHTML=f(v)+unit(v)}
+function stats(){
+  var s=rtts.slice().sort(function(a,b){return a-b}),j=null;
+  if(rtts.length>1){var t=0;for(var i=1;i<rtts.length;i++)t+=Math.abs(rtts[i]-rtts[i-1]);j=t/(rtts.length-1)}
+  set("cur",rtts.length?rtts[rtts.length-1]:null);
+  set("p50",pct(s,.5));set("p95",pct(s,.95));set("p99",pct(s,.99));set("jit",j);
+  $("lost").textContent=lost;$("reco").textContent=reco;$("received").textContent=recv;
+  $("empty").style.display=pts.length?"none":"flex";
+}
+var cv=$("cv"),cx=cv.getContext("2d"),W=0,H=0,dpr=1,WIN=30000;
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,3);
+  var r=cv.getBoundingClientRect();W=r.width;H=r.height;
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+}
+function nice(m){var e=Math.pow(10,Math.floor(Math.log10(m))),f=m/e;return (f<=1?1:f<=2?2:f<=5?5:10)*e}
+function draw(){
+  if(!W)return;
+  var now=performance.now(),L=46,R=14,T=14,B=26,pw=W-L-R,ph=H-T-B;
+  cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);
+  var mx=10,vis=[];
+  for(var i=0;i<pts.length;i++)if(now-pts[i].t<=WIN+500){vis.push(pts[i]);if(pts[i].v!=null&&pts[i].v>mx)mx=pts[i].v}
+  var top=nice(mx*1.15),X=function(t){return L+pw-(now-t)/WIN*pw},Y=function(v){return T+ph-v/top*ph};
+  cx.font="11px ui-monospace,Consolas,monospace";cx.textBaseline="middle";
+  cx.lineWidth=1;
+  for(var k=0;k<=4;k++){
+    var y=Math.round(T+ph*k/4)+.5;
+    cx.strokeStyle=k===4?"#2a3750":"#151d2a";cx.beginPath();cx.moveTo(L,y);cx.lineTo(W-R,y);cx.stroke();
+    cx.fillStyle="#6b7890";cx.textAlign="right";cx.fillText(f(top*(1-k/4)),L-8,y);
+  }
+  cx.textAlign="center";
+  for(var s=0;s<=6;s++){
+    var x=Math.round(L+pw*s/6)+.5;
+    cx.strokeStyle="#111823";cx.beginPath();cx.moveTo(x,T);cx.lineTo(x,T+ph);cx.stroke();
+    cx.fillStyle="#6b7890";cx.fillText(s===6?"agora":"-"+(WIN/1000-s*5)+"s",Math.min(W-R-14,Math.max(L+8,x)),H-10);
+  }
+  cx.save();cx.beginPath();cx.rect(L,T-2,pw,ph+4);cx.clip();
+  var ln=[];
+  cx.lineJoin="round";
+  var g=cx.createLinearGradient(0,T,0,T+ph);g.addColorStop(0,"rgba(94,234,212,.22)");g.addColorStop(1,"rgba(94,234,212,0)");
+  var seg=[];
+  vis.forEach(function(p){if(p.v==null){if(seg.length)ln.push(seg);seg=[]}else seg.push(p)});
+  if(seg.length)ln.push(seg);
+  ln.forEach(function(sg){
+    if(sg.length>1){
+      cx.beginPath();cx.moveTo(X(sg[0].t),T+ph);
+      sg.forEach(function(p){cx.lineTo(X(p.t),Y(p.v))});
+      cx.lineTo(X(sg[sg.length-1].t),T+ph);cx.closePath();cx.fillStyle=g;cx.fill();
+      cx.beginPath();sg.forEach(function(p,i){i?cx.lineTo(X(p.t),Y(p.v)):cx.moveTo(X(p.t),Y(p.v))});
+      cx.strokeStyle="#5eead4";cx.lineWidth=1.6;cx.shadowColor="#5eead4";cx.shadowBlur=8;cx.stroke();cx.shadowBlur=0;
+    }
+    var q=sg[sg.length-1];cx.fillStyle="#5eead4";cx.beginPath();cx.arc(X(q.t),Y(q.v),2.2,0,7);cx.fill();
+  });
+  vis.forEach(function(p){if(p.v==null){var x=X(p.t);cx.strokeStyle="rgba(251,113,133,.7)";cx.lineWidth=1.5;cx.setLineDash([3,3]);cx.beginPath();cx.moveTo(x,T);cx.lineTo(x,T+ph);cx.stroke();cx.setLineDash([])}});
+  cx.restore();
+  cx.fillStyle="#6b7890";cx.textAlign="left";cx.fillText("ms",6,T+4);
+}
+var raf=0;
+function render(){stats()}
+function loop(){raf=0;if(document.hidden)return;draw();raf=requestAnimationFrame(loop)}
+function startLoop(){if(!raf)raf=requestAnimationFrame(loop)}
+setInterval(function(){if(!document.hidden)stats()},250);
+$("play").addEventListener("click",function(){
+  paused=!paused;this.textContent=paused?"Retomar":"Pausar";
+  this.setAttribute("aria-pressed",paused);
+  if(paused){stop();status("Pausado","wait")}else{retry=0;connect()}
+});
+$("reset").addEventListener("click",function(){rtts=[];pts=[];lost=0;reco=0;recv=0;stats()});
+document.addEventListener("visibilitychange",function(){
+  if(document.hidden){stop();status(paused?"Pausado":"Suspenso","wait")}
+  else{retry=0;connect();startLoop();resize()}
+});
+window.addEventListener("pagehide",function(){leaving=true;stop()});
+window.addEventListener("pageshow",function(e){if(e.persisted){leaving=false;retry=0;connect();startLoop()}});
+window.addEventListener("resize",resize);
+resize();stats();startLoop();connect();
+})();
+</script>
+</body>
+</html>

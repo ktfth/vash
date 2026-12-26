@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import os
 import socket
 import ssl
 
@@ -42,27 +43,38 @@ def exchange(port, request, *, rejected=False):
         return status, payload
 
 
-def websocket(server, tls):
+def upgrade(sock, peer, path):
+    key = base64.b64encode(os.urandom(16))
+    sock.sendall(b"GET " + path.encode() + b" HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\n"
+                 b"Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: "
+                 + key + b"\r\n\r\n")
+    status, headers, _ = response(peer)
+    expected = base64.b64encode(hashlib.sha1(
+        key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+    require(status == 101 and headers[b"sec-websocket-accept"] == expected,
+            "upgrade WebSocket inválido")
+
+
+def websocket(server, tls, path="/ws"):
     port = server.tls_port if tls else server.port
     context = ssl.create_default_context(cafile=server.keys[0]) if tls else None
     with connect(port) as transport:
         sock = context.wrap_socket(transport, server_hostname="localhost") if tls else transport
         with sock, sock.makefile("rb") as peer:
-            key = base64.b64encode(b"0123456789abcdef")
-            sock.sendall(b"GET /ws HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\n"
-                         b"Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: "
-                         + key + b"\r\n\r\n")
-            status, headers, _ = response(peer)
-            expected = base64.b64encode(hashlib.sha1(
-                key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
-            require(status == 101 and headers[b"sec-websocket-accept"] == expected,
-                    "upgrade WebSocket inválido")
+            upgrade(sock, peer, path)
             mask = b"mask"
-            for opcode, message in [(1, b"vash"), (2, b"\x00\x01\x02")]:
+            samples = {"/ws": [(1, b"vash"), (2, b"\x00\x01\x02")],
+                       "/ws/pulse": [(2, b"abcdefgh")], "/ws/arena": [(2, b"\0\0\0\1\1\0")]}
+            for opcode, message in samples[path]:
                 masked = bytes(value ^ mask[i % 4] for i, value in enumerate(message))
                 sock.sendall(bytes((0x80 | opcode, 0x80 | len(message))) + mask + masked)
-                require(peer.read(2) == bytes((0x80 | opcode, len(message))), "frame de eco inválido")
-                require(peer.read(len(message)) == message, "eco WebSocket incorreto")
+                size = 18 if path == "/ws/arena" else len(message)
+                require(peer.read(2) == bytes((0x80 | opcode, size)), "frame WebSocket inválido")
+                data = peer.read(size)
+                if path == "/ws/arena":
+                    require(len(data) == size and data[:6] == b"\0\0\0\1\0\1", "estado Arena inválido")
+                else:
+                    require(data == message, "eco WebSocket incorreto")
             sock.sendall(b"\x88\x80" + mask)
             close = peer.read(2)
             require(len(close) == 2 and close[0] == 0x88, "close WebSocket ausente")
@@ -79,7 +91,11 @@ def end_to_end(server):
         app, negotiated, status = curl(server, "/app", label + "-studio", protocol=protocol, tls=tls)
         require((app, negotiated, status) == ((ROOT / "src/app.html").read_text(), version, 200),
                 f"resposta do Órbita incompleta em {label}")
-        for path, name in [("/", "home"), ("/app", "studio")]:
+        for name in ("pulse", "arena"):
+            page, ver, status = curl(server, "/" + name, label + name, protocol=protocol, tls=tls)
+            require((page, ver, status) == ((ROOT / f"src/{name}.html").read_text(), version, 200),
+                    f"{name} incompleto em {label}")
+        for path, name in [("/", "home"), ("/app", "studio"), ("/arena", "arena"), ("/pulse", "pulse")]:
             headers, _, _ = curl(server, path, label + "-headers-" + name, protocol=protocol,
                                  tls=tls, extra=("--head",))
             check_browser_policy(headers.lower().splitlines(), label + path)
@@ -102,6 +118,8 @@ def end_to_end(server):
         check_browser_policy([k.decode() + ": " + v.decode() for k, v in fields.items()], "GET /")
         require(status_get == 200 and fields[b"content-type"].startswith(b"text/html")
                 and b"<title>Vash</title>" in home and b'href="/app"' in home, "home HTTP/1.1")
+        require(len(home) <= 1585 and b'href="/pulse"' in home and b'href="/arena"' in home,
+                "links ou orçamento de bytes da página inicial")
         require(status == 200 and int(headers[b"content-length"]) == len(home) and payload == b"", "HEAD h1")
         sock.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
         code, closed, last = response(peer)
@@ -114,6 +132,9 @@ def end_to_end(server):
 
     websocket(server, False)
     websocket(server, True)
+    for path in ("/ws/pulse", "/ws/arena"):
+        for tls in (False, True):
+            websocket(server, tls, path)
     log = server.directory / "tls11.log"
     code = run(["openssl", "s_client", "-tls1_1", "-cipher", "DEFAULT:@SECLEVEL=0",
                 "-connect", f"127.0.0.1:{server.tls_port}"], log, check=False, input_data=b"")
@@ -126,7 +147,9 @@ def end_to_end(server):
             transport, server_hostname="localhost",
         ) as secure:
             require(secure.selected_alpn_protocol() == "h2", f"ALPN ausente em {version.name}")
-    return {"protocols": 4, "websocket_transports": 2, "minimum_tls": "1.2", "cases": 31}
+    # Per lab, GET + HEAD over four protocols and upgrades over WS + WSS.
+    return {"protocols": 4, "websocket_transports": 2, "minimum_tls": "1.2",
+            "cases": 31 + 2 * (2 * 4 + 2) + 1}
 
 
 def check_browser_policy(lines, label):

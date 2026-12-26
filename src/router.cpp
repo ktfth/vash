@@ -1,6 +1,7 @@
 #include "h1.hpp"
 #include "app.hpp"
 
+#include <algorithm>
 #include <sstream>
 
 namespace vash {
@@ -36,7 +37,26 @@ const H1Message* cached_h1(const Reply& reply) {
         static const auto probe = make_h1(reply, true, false);
         return &probe;
     }
+    if (reply.body.data() == pulse_page) {
+        static const auto pulse = make_h1(reply, true, false);
+        return &pulse;
+    }
+    if (reply.body.data() == arena_page) {
+        static const auto arena = make_h1(reply, true, false);
+        return &arena;
+    }
     return nullptr;
+}
+
+std::array<std::uint32_t, 3> WriteStats::percentiles() const {
+    if (count == 0) {
+        return {};
+    }
+    auto ordered = recent;
+    const auto n = std::min<std::uint64_t>(count, ordered.size());
+    std::sort(ordered.begin(), ordered.begin() + n);
+    const auto rank = [&](unsigned p) { return ordered[(n * p - 1) / 100]; };
+    return {rank(50), rank(95), rank(99)};
 }
 
 std::string Metrics::render() const {
@@ -56,13 +76,35 @@ std::string Metrics::render() const {
         << "vash_deadlines_total " << deadlines << '\n'
         << "# TYPE vash_websocket_upgrades_total counter\n"
         << "vash_websocket_upgrades_total " << upgrades << '\n';
+    const auto series = [&](const char* name, const char* kind, auto h1, auto h2) {
+        out << "# TYPE " << name << ' ' << kind << '\n'
+            << name << "{protocol=\"h1\"} " << h1 << '\n'
+            << name << "{protocol=\"h2\"} " << h2 << '\n';
+    };
+    series("vash_writes_total", "counter", h1_writes.count, h2_writes.count);
+    series("vash_write_bytes_total", "counter", h1_writes.bytes, h2_writes.bytes);
+    series("vash_writes_ge_1ms_total", "counter", h1_writes.slow, h2_writes.slow);
+    const auto h1 = h1_writes.percentiles();
+    const auto h2 = h2_writes.percentiles();
+    series("vash_write_p50_microseconds", "gauge", h1[0], h2[0]);
+    series("vash_write_p95_microseconds", "gauge", h1[1], h2[1]);
+    series("vash_write_p99_microseconds", "gauge", h1[2], h2[2]);
     return out.str();
 }
 
 Reply route(std::string_view method, std::string_view target, const Metrics& metrics, MetricsAccess access) {
+    if (target == "/" && method == "GET") {
+        return {200, "text/html; charset=utf-8", home_page};
+    }
     const auto path = target.substr(0, target.find('?'));
-    if (method != "GET" && method != "HEAD" && !(method == "POST" && path == "/")) {
+    if (method == "POST" && path == "/") {
+        return {200, "text/plain", "vash\n"};
+    }
+    if (method != "GET" && method != "HEAD") {
         return {405, "text/plain", "method not allowed\n"};
+    }
+    if (path == "/" || path == "/inicio" || path == "/inicio/") {
+        return {200, "text/html; charset=utf-8", home_page};
     }
     if (path == "/healthz") {
         return {200, "application/json", health};
@@ -74,11 +116,11 @@ Reply route(std::string_view method, std::string_view target, const Metrics& met
     if (path == "/app" || path == "/app/") {
         return {200, "text/html; charset=utf-8", studio};
     }
-    if (method == "POST") {
-        return {200, "text/plain", "vash\n"};
+    if (path == "/pulse" || path == "/pulse/") {
+        return {200, "text/html; charset=utf-8", pulse_page};
     }
-    if (path == "/" || path == "/inicio" || path == "/inicio/") {
-        return {200, "text/html; charset=utf-8", home_page};
+    if (path == "/arena" || path == "/arena/") {
+        return {200, "text/html; charset=utf-8", arena_page};
     }
     return {404, "text/plain", "not found\n"};
 }

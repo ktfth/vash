@@ -3,6 +3,7 @@
 #include "conn.hpp"
 #include "h1.hpp"
 #include "h2.hpp"
+#include "lab.hpp"
 #include "parser.hpp"
 #include "router.hpp"
 
@@ -43,12 +44,66 @@ inline bool failed(beast::error_code ec, Metrics& metrics) {
     return static_cast<bool>(ec);
 }
 
+enum class LabMode { echo, pulse, arena };
+
 template <class Stream>
-net::awaitable<void> websocket(Stream& stream, const RequestParser& parser, Metrics& metrics) {
+net::awaitable<void> send_h1(Stream&, Reply, bool, bool, Metrics&);
+
+// Sequential read -> reply loop for the binary labs. Any violation ends only
+// this connection; the lease frees the arena slot on every exit path.
+template <class Socket, class Arm>
+net::awaitable<void> lab_loop(Socket& socket, LabMode mode, std::optional<lab::Arena::Lease> lease,
+                              Metrics& metrics, Arm arm) {
+    beast::flat_static_buffer<lab::pulse_max> payload;
+    std::array<std::uint8_t, lab::snapshot_max> reply;
+    lab::RateLimit limit;
+    socket.binary(true);
+    for (;;) {
+        arm(request_deadline);
+        auto [read_error, size] = co_await socket.async_read(payload, as_result);
+        if (failed(read_error, metrics)) {
+            co_return;
+        }
+        const auto* bytes = static_cast<const std::uint8_t*>(payload.data().data());
+        const std::span<const std::uint8_t> input(bytes, size);
+        std::size_t out = 0;
+        const bool ok = !socket.got_text() && limit.allow(lab::Clock::now());
+        if (ok && mode == LabMode::pulse && lab::pulse_valid(size)) {
+            out = size;
+        } else if (ok && mode == LabMode::arena) {
+            out = lab::shared_arena().command(lease->slot(), input, lab::Clock::now(), reply);
+        }
+        if (out == 0) {
+            ++metrics.rejected;
+            co_return;
+        }
+        arm(write_deadline);
+        const net::const_buffer view(mode == LabMode::pulse ? static_cast<const void*>(bytes)
+                                                            : static_cast<const void*>(reply.data()),
+                                     out);
+        auto [write_error, written] = co_await socket.async_write(view, as_result);
+        if (failed(write_error, metrics) || written != out) {
+            co_return;
+        }
+        payload.consume(size);
+    }
+}
+
+template <class Stream>
+net::awaitable<void> websocket(Stream& stream, const RequestParser& parser, Metrics& metrics,
+                               LabMode mode = LabMode::echo) {
     auto& transport = beast::get_lowest_layer(stream);
+    auto lease = mode == LabMode::arena ? lab::shared_arena().join(lab::Clock::now()) : std::nullopt;
+    if (mode == LabMode::arena && !lease) {
+        ++metrics.rejected;
+        co_await send_h1(stream, {503, "text/plain", "room full\n"}, false, false, metrics);
+        co_return;
+    }
     transport.expires_never();
     ws::stream<Stream&, false> socket(stream);
-    socket.read_message_max(body_limit);
+    socket.read_message_max(mode == LabMode::echo    ? body_limit
+                            : mode == LabMode::pulse ? lab::pulse_max
+                                                     : lab::input_size);
     socket.set_option(ws::stream_base::timeout{request_deadline, request_deadline, false});
     auto [accept_error] = co_await socket.async_accept(parser.get(), as_result);
     if (failed(accept_error, metrics)) {
@@ -84,6 +139,11 @@ net::awaitable<void> websocket(Stream& stream, const RequestParser& parser, Metr
         });
     };
 
+    if (mode != LabMode::echo) {
+        co_await lab_loop(socket, mode, std::move(lease), metrics, arm);
+        co_return;
+    }
+
     beast::flat_buffer payload(body_limit);
     for (;;) {
         arm(request_deadline);
@@ -109,8 +169,12 @@ net::awaitable<void> send_h1(Stream& stream, Reply reply, bool keep_alive, bool 
     if (!response) {
         response = &local.emplace(make_h1(reply, keep_alive, head));
     }
+    const auto started = WriteStats::Clock::now();
     auto [ec, size] = co_await http::async_write(stream, *response, as_result);
-    static_cast<void>(size);
+    if (!ec && !reply.snapshot) {
+        // The dynamic /metrics response must not displace application samples.
+        metrics.h1_writes.record(WriteStats::Clock::now() - started, size);
+    }
     failed(ec, metrics);
     if (ec) {
         throw beast::system_error(ec);
@@ -165,8 +229,24 @@ net::awaitable<void> http1(Stream& stream, beast::flat_buffer& input, Metrics& m
         const auto target = *request_path(req.method_string(), req.target());
         const auto header_count = parser.is_done() ? 0 : std::distance(req.begin(), req.end());
         if (ws::is_upgrade(req)) {
-            if (target == "/ws" && parser.is_done() && input.size() == 0) {
-                co_await websocket(stream, parser, metrics);
+            const bool is_lab = target == "/ws/pulse" || target == "/ws/arena";
+            if ((target == "/ws" || is_lab) && parser.is_done() && input.size() == 0) {
+                if (is_lab) {
+                    const auto origin = req.find(http::field::origin);
+                    const std::optional<std::string_view> value =
+                        origin == req.end() ? std::nullopt
+                                            : std::optional<std::string_view>(origin->value());
+                    if (req.count(http::field::origin) > 1 ||
+                        !lab::origin_allowed(req[http::field::host], value)) {
+                        ++metrics.rejected;
+                        co_await send_h1(stream, {403, "text/plain", "forbidden origin\n"}, false, false,
+                                         metrics);
+                        co_return;
+                    }
+                }
+                co_await websocket(stream, parser, metrics,
+                                   !is_lab ? LabMode::echo
+                                   : target == "/ws/pulse" ? LabMode::pulse : LabMode::arena);
                 co_return;
             }
             ++metrics.rejected;
@@ -230,10 +310,12 @@ net::awaitable<void> http2(Stream& stream, beast::flat_buffer& initial, Metrics&
                 bytes = session.next_output();
             }
             const net::const_buffer batch{used ? buffer.data() : bytes.data(), used ? used : bytes.size()};
+            const auto started = WriteStats::Clock::now();
             auto [ec, written] = co_await net::async_write(stream, batch, as_result);
             if (failed(ec, metrics) || written != batch.size()) {
                 co_return;
             }
+            metrics.h2_writes.record(WriteStats::Clock::now() - started, written);
             if (!used) {
                 bytes = session.next_output();
             }
