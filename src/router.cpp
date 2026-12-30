@@ -1,5 +1,6 @@
 #include "h1.hpp"
 #include "app.hpp"
+#include "project.hpp"
 
 #include <algorithm>
 #include <sstream>
@@ -44,6 +45,10 @@ const H1Message* cached_h1(const Reply& reply) {
     if (reply.body.data() == arena_page) {
         static const auto arena = make_h1(reply, true, false);
         return &arena;
+    }
+    if (reply.body.data() == fluxo_page) {
+        static const auto fluxo = make_h1(reply, true, false);
+        return &fluxo;
     }
     return nullptr;
 }
@@ -93,31 +98,38 @@ std::string Metrics::render() const {
 }
 
 Reply route(std::string_view method, std::string_view target, const Metrics& metrics, MetricsAccess access) {
-    if (target == "/" && method == "GET") {
+    const auto* cfg = project();
+    if (!cfg && target == "/" && method == "GET") {
         return {200, "text/html; charset=utf-8", home_page};
     }
     const auto path = target.substr(0, target.find('?'));
-    if (method == "POST" && path == "/") {
+    if (!cfg && method == "POST" && path == "/") {
         return {200, "text/plain", "vash\n"};
     }
     if (method != "GET" && method != "HEAD") {
         return {405, "text/plain", "method not allowed\n"};
     }
-    if (path == "/" || path == "/inicio" || path == "/inicio/") {
+    if (!cfg && (path == "/" || path == "/inicio" || path == "/inicio/")) {
         return {200, "text/html; charset=utf-8", home_page};
     }
     if (path == "/healthz") {
         return {200, "application/json", health};
     }
-    if (path == "/metrics" && access == MetricsAccess::allow) {
+    if (path == "/metrics" && access == MetricsAccess::allow && (!cfg || cfg->metrics)) {
         auto snapshot = std::make_unique<const std::string>(metrics.render());
         return {200, "text/plain; version=0.0.4", *snapshot, std::move(snapshot)};
+    }
+    if (cfg) {
+        return asset(path);
     }
     if (path == "/app" || path == "/app/") {
         return {200, "text/html; charset=utf-8", studio};
     }
     if (path == "/pulse" || path == "/pulse/") {
         return {200, "text/html; charset=utf-8", pulse_page};
+    }
+    if (path == "/fluxo" || path == "/fluxo/") {
+        return {200, "text/html; charset=utf-8", fluxo_page};
     }
     if (path == "/arena" || path == "/arena/") {
         return {200, "text/html; charset=utf-8", arena_page};

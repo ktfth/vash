@@ -1,5 +1,6 @@
 #include "conn.hpp"
 #include "parser.hpp"
+#include "project.hpp"
 
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/co_spawn.hpp>
@@ -23,6 +24,7 @@ struct Options {
     std::optional<unsigned short> tls_port;
     std::string cert;
     std::string key;
+    bool check = false;
 };
 
 unsigned short port_number(std::string_view value) {
@@ -36,6 +38,13 @@ unsigned short port_number(std::string_view value) {
 
 Options options(int argc, char** argv) {
     Options result;
+    if (argc == 3 && (std::string_view(argv[1]) == "--config" || std::string_view(argv[1]) == "--check")) {
+        const auto cfg = load_project(argv[2]);
+        result.address = net::ip::make_address(cfg.bind);
+        result.port = cfg.port;
+        result.check = std::string_view(argv[1]) == "--check";
+        return result;
+    }
     for (int arg = 1; arg < argc; arg += 2) {
         if (arg + 1 >= argc) {
             throw std::invalid_argument("missing option value");
@@ -70,6 +79,7 @@ struct Admission {
 
 net::awaitable<void> accept(tcp::acceptor& listener, Metrics& metrics, ssl::context* context) {
     net::steady_timer retry(listener.get_executor());
+    const auto limit = project() ? project()->connections : connection_limit;
     for (;;) {
         auto [error, socket] = co_await listener.async_accept(net::as_tuple(net::use_awaitable));
         if (error == net::error::operation_aborted) {
@@ -80,7 +90,7 @@ net::awaitable<void> accept(tcp::acceptor& listener, Metrics& metrics, ssl::cont
             co_await retry.async_wait(net::use_awaitable);
             continue;
         }
-        if (metrics.connections >= connection_limit) {
+        if (metrics.connections >= limit) {
             ++metrics.refused;
             continue;
         }
@@ -98,6 +108,10 @@ net::awaitable<void> accept(tcp::acceptor& listener, Metrics& metrics, ssl::cont
 }
 
 int run(const Options& config) {
+    if (config.check) {
+        std::cout << "{\"event\":\"validated\"}\n";
+        return 0;
+    }
     Metrics metrics;
     std::optional<ssl::context> tls;
     if (config.tls_port) {
@@ -138,7 +152,8 @@ int run(const Options& config) {
 
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
-        std::cout << "vash [--bind ADDRESS] [--port PORT] "
+        std::cout << "vash --config FILE | --check FILE\n"
+                     "vash [--bind ADDRESS] [--port PORT] "
                      "[--tls-port PORT --cert FILE --key FILE]\n";
         return 0;
     }

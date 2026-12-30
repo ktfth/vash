@@ -4,4 +4,5 @@ inline constexpr char home_page[] = R"VashHTML(@index_html@)VashHTML";
 inline constexpr char studio[] = R"VashHTML(@app_html@)VashHTML";
 inline constexpr char pulse_page[] = R"VashHTML(@pulse_html@)VashHTML";
 inline constexpr char arena_page[] = R"VashHTML(@arena_html@)VashHTML";
+inline constexpr char fluxo_page[] = R"VashHTML(@fluxo_html@)VashHTML";
 }

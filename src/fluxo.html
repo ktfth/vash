@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Sequencial × paralelo | Fluxo do Vash</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#101216;--ink:#eceae4;--dim:#9a9da6;--line:#2a2e36;--mint:#8fe3c0;--lilac:#bda6f2;--step:25%}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+.w{max-width:1040px;margin:auto;padding:24px 20px 56px}
+nav{display:flex;justify-content:space-between;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--line);font-size:.9rem;color:var(--dim)}
+a{color:var(--ink);text-underline-offset:4px}
+h1,h2,.big{font-family:Georgia,"Times New Roman",serif;font-weight:400;text-wrap:balance}
+h1{font-size:clamp(2.1rem,6.5vw,4.2rem);line-height:1.04;letter-spacing:-.02em;margin:48px 0 18px;max-width:15ch}
+.lead{max-width:58ch;color:var(--dim);margin:0 0 28px}
+.act{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+button{font:inherit;font-weight:600;min-height:46px;padding:0 22px;border-radius:4px;border:1px solid var(--mint);background:var(--mint);color:#0d1a15;cursor:pointer}
+#stop{background:none;color:var(--ink);border-color:#565b67}
+button:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--lilac);outline-offset:3px}
+#state{margin:18px 0 0;min-height:3.1em;max-width:65ch}
+.res{display:grid;grid-template-columns:1fr 1fr 1.3fr;border-block:1px solid var(--line);margin:20px 0 44px}
+.res>div{padding:20px 20px 20px 0}
+.res>div+div{border-left:1px solid var(--line);padding-left:20px}
+.big{font-size:clamp(1.6rem,4vw,2.5rem);line-height:1.15;margin:4px 0;font-variant-numeric:tabular-nums}
+.res span,.res p{font-size:.9rem;color:var(--dim);margin:0}
+.m{color:var(--mint)!important}.l{color:var(--lilac)!important}
+h2{font-size:1.6rem;margin:0 0 4px}
+.key{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:.9rem;margin-bottom:16px}
+.key i{display:inline-block;width:22px;height:8px;margin-right:8px;border-radius:2px;background:currentColor}
+.row{display:grid;grid-template-columns:26px minmax(0,1fr) 62px;gap:10px;align-items:center;font-size:.75rem;font-variant-numeric:tabular-nums}
+.row>b{font-weight:400;color:var(--dim)}
+.t{position:relative;height:36px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px var(--step))}
+.t i{position:absolute;height:10px;border-radius:2px;min-width:2px}
+.t .a{top:6px;background:var(--mint)}.t .b{top:20px;background:var(--lilac)}
+.v{line-height:1.3;text-align:right}.v span{display:block}
+.ax{position:relative;height:24px;color:var(--dim)}
+.ax span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.ax span:first-child{transform:none}
+.note{color:var(--dim);font-size:.9rem;max-width:68ch;margin:32px 0 0}
+@media(max-width:640px){h1{margin-top:32px}.res{grid-template-columns:1fr 1fr}.res>div:last-child{grid-column:1/-1;border-left:0;border-top:1px solid var(--line);padding-left:0}.row{grid-template-columns:18px minmax(0,1fr) 54px;gap:8px}}
+</style>
+</head>
+<body>
+<div class="w">
+<nav><a href="/">Fluxo do Vash</a><span>Teste de rede</span></nav>
+<main>
+<h1>Uma por vez ou quatro em paralelo?</h1>
+<p class="lead">São 12 GET /healthz em sequência e depois outros 12 com até 4 pedidos simultâneos. Os tempos são medidos no seu navegador, sem simulação.</p>
+<div class="act"><button id="run" type="button">Iniciar teste</button><button id="stop" type="button" disabled>Cancelar</button></div>
+<p id="state" role="status" aria-live="polite">Pronto. Nenhuma requisição foi feita ainda.</p>
+<section class="res" aria-label="Resultados">
+<div><span class="m">Sequencial</span><p class="big" id="d0">—</p><p id="p0">p95 —</p></div>
+<div><span class="l">Paralelo, até 4 simultâneas</span><p class="big" id="d1">—</p><p id="p1">p95 —</p></div>
+<div><span>Diferença real</span><p class="big" id="gain">—</p><p id="proto">Protocolo até a borda · —</p></div>
+</section>
+<section aria-labelledby="h">
+<h2 id="h">Cascata das requisições</h2>
+<div class="key"><span class="m"><i></i>Sequencial</span><span class="l"><i></i>Paralelo</span><span>ms desde o início de cada lote</span></div>
+<div id="rows"></div>
+<div class="row"><b></b><div class="ax" id="ax"></div><b></b></div>
+</section>
+<p class="note">Os dois lotes partem do zero na mesma escala. Com 12 amostras, o p95 pelo posto mais próximo é a requisição mais lenta. O sequencial roda primeiro e pode pagar a abertura da conexão, o que favorece um pouco o paralelo. O protocolo vem do Resource Timing e descreve apenas o trecho entre o navegador e a borda.</p>
+</main>
+</div>
+<script>
+const $=i=>document.getElementById(i),N=12,LIMIT=25000,URLH=new URL('/healthz',location.href).href;
+const nf=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}),n1=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
+const ms=x=>(x<10?n1:nf).format(x)+' ms';
+let data=[[],[]],ctl=null,why='',queued=false;
+const rows=Array.from({length:N},(_,i)=>{
+  const r=document.createElement('div');r.className='row';
+  r.innerHTML=`<b>${String(i+1).padStart(2,'0')}</b><div class="t" aria-hidden="true"><i class="a" hidden></i><i class="b" hidden></i></div><div class="v"><span class="m">—</span><span class="l">—</span></div>`;
+  $('rows').append(r);
+  return{bars:r.querySelectorAll('i'),vals:r.querySelectorAll('.v span')};
+});
+function draw(){
+  queued=false;
+  const max=Math.max(0,...data.flat().filter(Boolean).map(x=>x.s+x.d))||100;
+  const raw=max/4,p=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].find(k=>k*p>=raw)*p;
+  const top=Math.ceil(max/step)*step;
+  document.documentElement.style.setProperty('--step',step/top*100+'%');
+  $('ax').replaceChildren(...Array.from({length:Math.round(top/step)+1},(_,i)=>{
+    const s=document.createElement('span');s.style.left=i*step/top*100+'%';
+    s.textContent=n1.format(i*step)+(i?'':' ms');return s;
+  }));
+  rows.forEach((r,i)=>data.forEach((set,k)=>{
+    const x=set[i],b=r.bars[k];b.hidden=!x;
+    if(x){b.style.left=x.s/top*100+'%';b.style.width=x.d/top*100+'%'}
+    r.vals[k].textContent=x?ms(x.d):'—';
+  }));
+}
+const redraw=()=>{if(!queued){queued=true;requestAnimationFrame(draw)}};
+async function hit(k,i,t0,signal){
+  const a=performance.now();
+  const r=await fetch(URLH+'?fluxo='+k+'-'+i,{cache:'no-store',credentials:'omit',redirect:'error',signal});
+  if(r.status!==200)throw Error(`a requisição ${i+1} respondeu HTTP ${r.status}`);
+  if(!/json/i.test(r.headers.get('content-type')||''))throw Error(`a requisição ${i+1} não devolveu JSON`);
+  const j=await r.json();
+  const b=performance.now();
+  signal.throwIfAborted();
+  if(j?.status!=='ok')throw Error(`a requisição ${i+1} não trouxe status "ok"`);
+  data[k][i]={s:a-t0,d:b-a};redraw();
+}
+async function batch(k,workers,signal){
+  let next=0;const t0=performance.now();
+  await Promise.all(Array.from({length:workers},async()=>{
+    while(next<N){signal.throwIfAborted();await hit(k,next++,t0,signal)}
+  }));
+  const total=performance.now()-t0;
+  const p95=data[k].map(x=>x.d).sort((a,b)=>a-b)[Math.ceil(N*.95)-1];
+  $('d'+k).textContent=ms(total);$('p'+k).textContent='p95 '+ms(p95);
+  return total;
+}
+$('run').onclick=async()=>{
+  if(ctl)return;
+  const c=ctl=new AbortController(),mark=performance.now();
+  why='';data=[[],[]];draw();
+  for(const k of[0,1]){$('d'+k).textContent='—';$('p'+k).textContent='p95 —'}
+  $('gain').textContent='—';$('proto').textContent='Protocolo até a borda · —';
+  $('run').disabled=true;$('stop').disabled=false;
+  performance.clearResourceTimings();
+  const timer=setTimeout(()=>{why='tempo';c.abort()},LIMIT);
+  try{
+    $('state').textContent='Lote 1 de 2 · 12 requisições em sequência.';
+    const s=await batch(0,1,c.signal);
+    $('state').textContent='Lote 2 de 2 · 12 requisições com até 4 simultâneas.';
+    const p=await batch(1,4,c.signal);
+    await new Promise(r=>setTimeout(r,60));
+    c.signal.throwIfAborted();
+    const pr=[...new Set(performance.getEntriesByType('resource').filter(e=>e.name.startsWith(URLH+'?fluxo=')&&e.startTime>=mark).map(e=>e.nextHopProtocol).filter(Boolean))];
+    $('proto').textContent='Protocolo até a borda · '+(pr.join(', ')||'não informado pelo navegador');
+    const diff=s-p,pct=n1.format(Math.abs(diff)/s*100)+'%',g=diff>=0;
+    $('gain').textContent=(g?'Ganho de ':'Perda de ')+pct;
+    $('state').textContent=`Concluído. O paralelo foi ${ms(Math.abs(diff))} mais ${g?'rápido':'lento'} que o sequencial, com 24 respostas válidas.`;
+  }catch(e){
+    c.abort();
+    $('state').textContent=why==='tempo'?'Interrompido pelo tempo. O limite de 25 s foi atingido. Os dados na tela são parciais.'
+      :why==='user'?'Teste cancelado. Os dados na tela são parciais.'
+      :`Falha. ${e instanceof TypeError?'erro de rede ou redirecionamento em /healthz':e instanceof SyntaxError?'resposta com JSON inválido':e.message}. Rodada encerrada sem comparação.`;
+  }finally{
+    clearTimeout(timer);ctl=null;$('run').disabled=false;$('stop').disabled=true;
+  }
+};
+$('stop').onclick=()=>{if(ctl&&!why){why='user';ctl.abort()}};
+draw();
+</script>
+</body>
+</html>

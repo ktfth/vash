@@ -4,6 +4,7 @@
 #include "h1.hpp"
 #include "h2.hpp"
 #include "lab.hpp"
+#include "project.hpp"
 #include "parser.hpp"
 #include "router.hpp"
 
@@ -20,6 +21,9 @@
 #include <cstdlib>
 #include <memory>
 #include <tuple>
+#ifdef VASH_GATEWAY
+#include "gateway.hpp"
+#endif
 
 namespace vash {
 namespace beast = boost::beast;
@@ -230,7 +234,7 @@ net::awaitable<void> http1(Stream& stream, beast::flat_buffer& input, Metrics& m
         const auto header_count = parser.is_done() ? 0 : std::distance(req.begin(), req.end());
         if (ws::is_upgrade(req)) {
             const bool is_lab = target == "/ws/pulse" || target == "/ws/arena";
-            if ((target == "/ws" || is_lab) && parser.is_done() && input.size() == 0) {
+            if (!project() && (target == "/ws" || is_lab) && parser.is_done() && input.size() == 0) {
                 if (is_lab) {
                     const auto origin = req.find(http::field::origin);
                     const std::optional<std::string_view> value =
@@ -281,6 +285,22 @@ net::awaitable<void> http1(Stream& stream, beast::flat_buffer& input, Metrics& m
         }
         ++metrics.h1_requests;
         const bool keep_alive = req.keep_alive();
+#ifdef VASH_GATEWAY
+        if constexpr (std::is_same_v<Stream, beast::tcp_stream>) {
+            if (project() && (target == "/api/sample" || target == "/api/stream")) {
+                if (req.method() != http::verb::get) {
+                    co_await send_h1(stream, {405, "text/plain", "GET only\n"}, false,
+                                     req.method() == http::verb::head, metrics);
+                    co_return;
+                }
+                if (!(co_await proxy_go(stream, target == "/api/stream", keep_alive))) {
+                    co_return;
+                }
+                until = H2::Clock::now() + request_deadline;
+                continue;
+            }
+        }
+#endif
         co_await send_h1(stream, route(req.method_string(), target, metrics, access), keep_alive,
                          req.method() == http::verb::head, metrics);
         if (!keep_alive) {
@@ -294,7 +314,10 @@ template <class Stream>
 net::awaitable<void> http2(Stream& stream, beast::flat_buffer& initial, Metrics& metrics) {
     auto& transport = beast::get_lowest_layer(stream);
     H2 session(metrics, metrics_access(transport.socket()));
-    std::array<unsigned char, 8192> buffer;
+    // TLS batches fill one maximum-size record. Reads and h2c stay at 8 KiB.
+    constexpr std::size_t read_bytes = 8192;
+    constexpr std::size_t batch_bytes = std::is_same_v<Stream, beast::tcp_stream> ? read_bytes : 16384;
+    std::array<unsigned char, batch_bytes> buffer;
     bool accepted = true;
     for (;;) {
         // Flush promptly so the peer receives SETTINGS and flow-control updates.
@@ -333,7 +356,7 @@ net::awaitable<void> http2(Stream& stream, beast::flat_buffer& initial, Metrics&
             initial.consume(bytes.size());
         } else {
             transport.expires_at(session.deadline());
-            auto [ec, count] = co_await stream.async_read_some(net::buffer(buffer), as_result);
+            auto [ec, count] = co_await stream.async_read_some(net::buffer(buffer, read_bytes), as_result);
             if (failed(ec, metrics)) {
                 co_return;
             }
