@@ -1,5 +1,86 @@
 # Interferência no Vash
 
+## Atualização do candidato C
+
+O histórico abaixo descreve A e B no commit 8588906. O código desta
+revisão com as mesmas duas opções ligadas produz C. O padrão continua
+desligado. A mudança é restrita ao build de laboratório.
+
+* H1 no Linux usa [TCP_NOTSENT_LOWAT](https://docs.kernel.org/networking/ip-sysctl.html#tcp-variables)
+  para limitar dados ainda não enviados durante respostas grandes. O
+  limiar de 32 KiB permite retomar a escrita ao longo da transferência.
+  O valor anterior é restaurado para keep-alive. Sem suporte ou em erro
+  de configuração, permanece o comportamento de B. O limiar não é um
+  teto de memória total do socket.
+* H2 mantém prazo de entrada e de inatividade da conexão. A resposta
+  sem progresso expira separadamente. Ao receber mais entrada, o servidor
+  enfileira RST_STREAM com CANCEL para o stream vencido, conforme
+  [RFC 9113 §§6.4 e 7](https://www.rfc-editor.org/rfc/rfc9113.html#section-6.4).
+  A liberação continua no callback close do nghttp2. Em silêncio total,
+  o prazo de inatividade ainda pode fechar a conexão. O teste stalled_output
+  verifica o código de cancelamento e lê outro stream no mesmo socket.
+
+### Como repetir C
+
+Executar em Linux a partir da raiz com os diretórios de saída livres.
+O comparador chama o segundo executável de B nos arquivos, mesmo quando
+o binário passado é C. O controle A mantém apenas as rotas de medição.
+
+```bash
+d=/tmp/vash105-lab
+for variant in A C; do
+  trial=OFF
+  if [ "$variant" = C ]; then trial=ON; fi
+  cmake -S . -B "$d/build-$variant" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++-18 -DVASH_INTERFERENCE=ON -DVASH_PROGRESS_TRIAL=$trial
+  cmake --build "$d/build-$variant" --parallel 2
+  ctest --test-dir "$d/build-$variant" --output-on-failure
+  cp "$d/build-$variant/vash" "$d/$variant"
+done
+python3 -m tests.regressions.stalled_output /tmp/vash105-lab/C
+python3 -m tests.regressions.interference /tmp/vash105-lab/C
+python3 -m tests.regressions.repeat_interference /tmp/vash105-lab/C h1 build/repeat-c-h1
+python3 -m tests.regressions.repeat_interference /tmp/vash105-lab/C download build/repeat-c-h2
+python3 -m tests.regressions.repeat_interference /tmp/vash105-lab/C structural build/repeat-c-structural --workers 2
+python3 -m bench.interference /tmp/vash105-lab/A /tmp/vash105-lab/C build/slow105-c --quick --steps 500 1000 2000 4000 8000 16000
+```
+
+O ensaio local reutilizou A e recompilou C incrementalmente no diretório
+B-build. SHA-256 de C registrado nos resumos JSON. As rodadas funcionais
+se sobrepuseram, com 10 processos de servidor por protocolo e 100 conexões
+por processo. Cada download valida o corpo inteiro de 8 MiB a 64 KiB/s.
+
+| Ensaio C | Sucessos | Curtas válidas | Mediana de duração | p99 de duração |
+|---|---:|---:|---:|---:|
+| H1 e reutilização do socket após o download | 1000/1000 | 1000 | 128,002 s | 128,065 s |
+| H2 multiplexado | 1000/1000 | 33000 | 128,002 s | 128,006 s |
+| Regressão estrutural com reinício | 1000/1000 | — | 18,13 ms | 52,88 ms |
+
+Zero recusas e expirações nos dois ensaios de download. C passou CTest,
+53 casos E2E e 16 verificações estritas H1. O teste de parada deliberada
+observou as duas expirações esperadas e preservou o socket H2. Não houve
+repetição dos sanitizadores em C. O p99 da tabela é a duração da rodada
+funcional, não a latência dos pedidos pequenos.
+
+### Latência com C em uma rodada curta
+
+Uma fase por célula, em µs. A taxa foi fixada em 70% do maior degrau
+estável de cada cenário. Os dados locais estão em build/slow105-c.
+
+| Protocolo | GET/s | n por fase | p99 A controle / misto | p99 C controle / misto | Razão A / C |
+|---|---:|---:|---:|---:|---:|
+| H1 | 2800 | 14000 | 4575 / 2808 | 5835 / 19492 | 0,61 / 3,34 |
+| H2 mesma conexão | 2800 | 14000 | 15929 / 7257 | 9449 / 12666 | 0,46 / 1,34 |
+| H2 separadas | 1400 | 7000 | 38408 / 2905 | 4741 / 2362 | 0,08 / 0,50 |
+
+Os pedidos curtos foram válidos. Houve uma expiração por misto em A,
+com reconexão no H2 compartilhado. C não expirou nem reconectou no
+intervalo de 5 s. O p99 misto subiu em H1 e H2 compartilhado. Em H1
+o próprio p99 de atraso de despacho passou de 1393 para 8844 µs entre
+os mistos A e C. Não atribuir toda a diferença ao servidor. Não há
+par elegível para promoção. O próximo ensaio deve separar a espera
+do gerador e o tempo dentro do executor com carga abaixo da saturação
+e janelas ativas equivalentes.
+
 ## Critério definido antes dos pares
 
 O baseline local tem tolerância 0,05 para outras cargas. Sem SLO para

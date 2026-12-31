@@ -59,6 +59,7 @@ class H2:
         self.pending = {}
         self.last = -1
         self.large = aio.Queue(3)
+        self.reset = None
         self.closed = None
         writer.write(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n" +
                      frame(4, data=struct.pack("!HI", 4, initial_window)) + window(0, 1 << 24))
@@ -88,8 +89,17 @@ class H2:
                 data = await self.reader.readexactly(int.from_bytes(header[:3], "big"))
                 if kind == 4 and not flags:
                     self.writer.write(frame(4, flags=1))
-                elif kind in (3, 7):
-                    raise ConnectionError("reset" if kind == 3 else "goaway")
+                elif kind == 3:
+                    code, = struct.unpack("!I", data)
+                    if sid == getattr(self, "slow_id", None):
+                        self.reset = code
+                        await self.large.put((None, True))
+                    else:
+                        pending = self.pending.pop(sid, None)
+                        if pending and not pending[0].done():
+                            pending[0].set_exception(ConnectionError(f"reset {code}"))
+                elif kind == 7:
+                    raise ConnectionError("goaway")
                 elif kind in (0, 1):
                     slow = sid == getattr(self, "slow_id", None)
                     if kind == 1:

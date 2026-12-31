@@ -7,11 +7,32 @@ import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from bench.interference import H2, SIZE, connect, metrics, now, server, window
+from bench.interference import H2, SIZE, connect, h1, metrics, now, server, window
 from tests.regressions.interference import exercise
 
 QUANTUM = 32768
 RATE = 65536
+
+
+async def transfer_h1(port, row):
+    reader, writer = await connect(port, slow=True)
+    try:
+        start = now()
+        if (await h1(reader, writer, b"large"))[1] != SIZE:
+            raise ValueError("invalid Content-Length")
+        for step in range(1, SIZE // QUANTUM + 1):
+            data = await reader.readexactly(QUANTUM)
+            if data != b"L" * QUANTUM:
+                raise ValueError("invalid HTTP/1.1 body")
+            row["bytes"] += len(data)
+            await aio.sleep(max(0, start + step * QUANTUM / RATE - now()))
+        row["Bps"] = SIZE / (now() - start)
+        if ((await h1(reader, writer, b"small"))[1] != 1024
+                or await reader.readexactly(1024) != b"s" * 1024):
+            raise ValueError("invalid keep-alive response")
+        row["short"] += 1
+    finally:
+        writer.close()
 
 
 async def transfer(port, row):
@@ -55,7 +76,8 @@ async def batch(args, index, log):
                 await aio.wait_for(exercise(args.binary), 20)
             else:
                 row.update(bytes=0, short=0)
-                await aio.wait_for(transfer(port, row), 160)
+                run = transfer_h1 if args.mode == "h1" else transfer
+                await aio.wait_for(run(port, row), 160)
             row["ok"] = True
         except Exception as exc:
             row["error"] = repr(exc)
@@ -83,14 +105,14 @@ def worker(args, index):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
-    parser.add_argument("mode", choices=["structural", "download"])
+    parser.add_argument("mode", choices=["structural", "download", "h1"])
     parser.add_argument("out", type=Path)
     parser.add_argument("--count", type=int, default=1000)
     parser.add_argument("--workers", type=int, default=10)
     args = parser.parse_args()
     if not __debug__ or not 1 <= args.workers <= args.count:
         parser.error("enable assertions and choose 1..count workers")
-    if args.mode == "download" and args.count > 120 * args.workers:
+    if args.mode != "structural" and args.count > 120 * args.workers:
         parser.error("use at most 120 connections per server")
     args.out.mkdir(parents=True, exist_ok=False)
     start = now()

@@ -21,6 +21,10 @@
 #include <cstdlib>
 #include <memory>
 #include <tuple>
+#if defined(VASH_PROGRESS_TRIAL) && defined(__linux__)
+#include <netinet/tcp.h>
+#include <sys/socket.h>
+#endif
 #ifdef VASH_GATEWAY
 #include "gateway.hpp"
 #endif
@@ -165,6 +169,36 @@ net::awaitable<void> websocket(Stream& stream, const RequestParser& parser, Metr
     }
 }
 
+#if defined(VASH_PROGRESS_TRIAL) && defined(TCP_NOTSENT_LOWAT)
+// Keep unsent TCP data small enough for writable notifications to reflect
+// a slow reader's progress. Restore the socket policy before keep-alive.
+class ScopedUnsentLimit {
+public:
+    explicit ScopedUnsentLimit(tcp::socket& socket) : socket_(socket) {
+        socklen_t size = sizeof(previous_);
+        const unsigned limit = 32768;
+        changed_ = ::getsockopt(socket.native_handle(), IPPROTO_TCP, TCP_NOTSENT_LOWAT,
+                                &previous_, &size) == 0 &&
+                   (previous_ == 0 || previous_ > limit) &&
+                   ::setsockopt(socket.native_handle(), IPPROTO_TCP, TCP_NOTSENT_LOWAT,
+                                &limit, sizeof(limit)) == 0;
+    }
+    ~ScopedUnsentLimit() {
+        if (changed_ && socket_.is_open()) {
+            ::setsockopt(socket_.native_handle(), IPPROTO_TCP, TCP_NOTSENT_LOWAT,
+                         &previous_, sizeof(previous_));
+        }
+    }
+    ScopedUnsentLimit(const ScopedUnsentLimit&) = delete;
+    ScopedUnsentLimit& operator=(const ScopedUnsentLimit&) = delete;
+
+private:
+    tcp::socket& socket_;
+    unsigned previous_ = 0;
+    bool changed_ = false;
+};
+#endif
+
 template <class Stream>
 net::awaitable<void> send_h1(Stream& stream, Reply reply, bool keep_alive, bool head, Metrics& metrics) {
     beast::get_lowest_layer(stream).expires_after(write_deadline);
@@ -176,6 +210,9 @@ net::awaitable<void> send_h1(Stream& stream, Reply reply, bool keep_alive, bool 
     const auto started = WriteStats::Clock::now();
 #ifdef VASH_PROGRESS_TRIAL
     if (response->body().size() >= 32 * 1024) {
+#ifdef TCP_NOTSENT_LOWAT
+        ScopedUnsentLimit limit(beast::get_lowest_layer(stream).socket());
+#endif
         http::response_serializer<http::span_body<const char>> serializer(*response);
         std::size_t total = 0;
         while (!serializer.is_done()) {

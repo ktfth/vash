@@ -63,6 +63,20 @@ H2::H2(Metrics& metrics, MetricsAccess access)
 H2::~H2() = default;
 
 bool H2::receive(std::span<const unsigned char> bytes) {
+#ifdef VASH_PROGRESS_TRIAL
+    // Only expire output streams on input. A silent connection is already
+    // bounded by idle_deadline_. nghttp2 owns removal via the close callback.
+    const auto now = Clock::now();
+    for (auto& [id, stream] : streams_) {
+        if (stream.complete && stream.expires <= now) {
+            if (nghttp2_submit_rst_stream(session_.get(), NGHTTP2_FLAG_NONE, id, NGHTTP2_CANCEL) < 0) {
+                return false;
+            }
+            stream.expires = Clock::time_point::max();
+            ++metrics_.deadlines;
+        }
+    }
+#endif
     const auto result = nghttp2_session_mem_recv(session_.get(), bytes.data(), bytes.size());
     if (result != static_cast<ssize_t>(bytes.size())) {
         ++metrics_.rejected;
@@ -85,6 +99,11 @@ bool H2::wants_input() const {
 H2::Clock::time_point H2::deadline() const {
     auto deadline = idle_deadline_;
     for (const auto& entry : streams_) {
+#ifdef VASH_PROGRESS_TRIAL
+        if (entry.second.complete) {
+            continue;
+        }
+#endif
         deadline = std::min(deadline, entry.second.expires);
     }
     return deadline;
@@ -199,7 +218,7 @@ int H2::close(nghttp2_session*, int32_t id, uint32_t, void* user) noexcept {
 }
 
 ssize_t H2::read_body(nghttp2_session*, int32_t, uint8_t* destination, size_t capacity,
-                             uint32_t* flags, nghttp2_data_source* source, [[maybe_unused]] void* user) noexcept {
+                      uint32_t* flags, nghttp2_data_source* source, [[maybe_unused]] void* user) noexcept {
     auto& stream = *static_cast<Stream*>(source->ptr);
     const auto body = stream.response.body;
     const auto size = std::min(capacity, body.size() - stream.sent);
@@ -221,6 +240,9 @@ ssize_t H2::read_body(nghttp2_session*, int32_t, uint8_t* destination, size_t ca
 
 int H2::respond(int32_t id, Stream& stream) {
     stream.complete = true;
+#ifdef VASH_PROGRESS_TRIAL
+    stream.expires = Clock::now() + write_deadline;
+#endif
     if (stream.body_bytes > body_limit) {
         return 0;
     }
