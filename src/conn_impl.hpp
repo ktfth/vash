@@ -174,6 +174,27 @@ net::awaitable<void> send_h1(Stream& stream, Reply reply, bool keep_alive, bool 
         response = &local.emplace(make_h1(reply, keep_alive, head));
     }
     const auto started = WriteStats::Clock::now();
+#ifdef VASH_PROGRESS_TRIAL
+    if (response->body().size() >= 32 * 1024) {
+        http::response_serializer<http::span_body<const char>> serializer(*response);
+        std::size_t total = 0;
+        while (!serializer.is_done()) {
+            auto [error, count] = co_await http::async_write_some(stream, serializer, as_result);
+            if (error) {
+                failed(error, metrics);
+                throw beast::system_error(error);
+            }
+            total += count;
+            if (total / 32768 != (total - count) / 32768 && !serializer.is_done()) {
+                beast::get_lowest_layer(stream).expires_after(write_deadline);
+            }
+        }
+        if (!reply.snapshot) {
+            metrics.h1_writes.record(WriteStats::Clock::now() - started, total);
+        }
+        co_return;
+    }
+#endif
     auto [ec, size] = co_await http::async_write(stream, *response, as_result);
     if (!ec && !reply.snapshot) {
         // The dynamic /metrics response must not displace application samples.

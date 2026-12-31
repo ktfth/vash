@@ -98,6 +98,16 @@ std::string Metrics::render() const {
 }
 
 Reply route(std::string_view method, std::string_view target, const Metrics& metrics, MetricsAccess access) {
+#ifdef VASH_INTERFERENCE
+    if (method == "GET" && target == "/small") {
+        static const std::string small(1024, 's');
+        return {200, "application/octet-stream", small};
+    }
+    if (method == "GET" && target == "/large") {
+        static const std::string large(8 * 1024 * 1024, 'L');
+        return {200, "application/octet-stream", large};
+    }
+#endif
     const auto* cfg = project();
     if (!cfg && target == "/" && method == "GET") {
         return {200, "text/html; charset=utf-8", home_page};

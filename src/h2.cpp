@@ -199,12 +199,20 @@ int H2::close(nghttp2_session*, int32_t id, uint32_t, void* user) noexcept {
 }
 
 ssize_t H2::read_body(nghttp2_session*, int32_t, uint8_t* destination, size_t capacity,
-                      uint32_t* flags, nghttp2_data_source* source, void*) noexcept {
+                             uint32_t* flags, nghttp2_data_source* source, [[maybe_unused]] void* user) noexcept {
     auto& stream = *static_cast<Stream*>(source->ptr);
     const auto body = stream.response.body;
     const auto size = std::min(capacity, body.size() - stream.sent);
     std::memcpy(destination, body.data() + stream.sent, size);
     stream.sent += size;
+#ifdef VASH_PROGRESS_TRIAL
+    // Only DATA on this stream counts. PING and credit alone cannot extend it.
+    constexpr std::size_t quantum = 32 * 1024;
+    if (stream.sent / quantum != (stream.sent - size) / quantum) {
+        stream.expires = Clock::now() + write_deadline;
+        static_cast<H2*>(user)->idle_deadline_ = stream.expires;
+    }
+#endif
     if (stream.sent == body.size()) {
         *flags |= NGHTTP2_DATA_FLAG_EOF;
     }
